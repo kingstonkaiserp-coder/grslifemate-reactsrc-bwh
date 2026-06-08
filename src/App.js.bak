@@ -1,0 +1,51 @@
+import React, { useState, useEffect, useRef } from 'react';
+import Login from './component/login';
+import Dashboards from './component/Dashboard';
+import { Layout, Menu, Button } from "antd";
+import { HashRouter as Router, Routes, Route, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { LogoutOutlined, HomeOutlined, MenuFoldOutlined, MenuUnfoldOutlined } from "@ant-design/icons";
+import Logo from './images/b.png';
+import { menus } from './component/layout/menus';
+import { iconMapper } from './component/layout/iconMapper';
+import "./App.css";
+
+//pages call 
+import PatientSearch from './component/patientRegistration/patientSearch';
+import BillCreate from './component/Pharmacy/BillCreate/createbill';
+import BillCreateNew from './component/Pharmacy/BillCreate/createBillNew';
+import Appointment from './component/billing/appointment_display';
+import BillingItems from './component/billing/patient_bill';
+import PatientRegistration from './component/registration/patient_registration';
+import LabReportForm from './component/lab/lab_entry_index';
+import LabReportIndex from './component/lab/lab_report_index';
+
+//export const BASE_URL = 'http://127.0.0.1:8000/api';
+//export const BASE_URL = 'http://192.168.1.105:82/smh/public/api';
+export const BASE_URL = 'http://smhapp:85/api';
+export const NODE_BASE_URL = 'http://smhapp:5000/api';
+//export const BASE_URL = 'http://192.168.1.101:85/api';
+//export const  BASE_URL  = '192.168.1.100:8080/smh/public/api';
+
+const AUTO_LOGOUT_TIME = 20 * 60 * 1000;
+
+const { Header, Content, Footer, Sider } = Layout;
+
+function App() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  
+  return (
+    <>
+        <Routes>
+          <Route path="/" element={<BillCreate />} />
+		  <Route path="/new_appointment/:patient_id/:visit_id" element={<Appointment />} />
+          <Route path="/Billing/Bill_items/:patient_id/:bill_id/:visit_id" element={<BillingItems />} />
+		  <Route path="/patient/search_patient" element={<PatientRegistration />} />
+		  <Route path="/Lab/Lab_Entry_index" element={<LabReportForm />} />
+          <Route path="/Lab/Lab_Report_Index" element={<LabReportIndex />} />
+        </Routes>
+    </>
+  );
+}
+
+export default App;

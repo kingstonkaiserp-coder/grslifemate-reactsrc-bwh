@@ -1,0 +1,53 @@
+input.form-control {
+    border: none !important;
+    box-shadow: none !important;
+}
+
+input.form-control:focus {
+    border: none !important;
+    box-shadow: none !important;
+    outline: none !important;
+}
+
+input.form-control:hover {
+    border: none !important;
+    box-shadow: none !important;
+}
+
+
+.no-border {
+    border: none !important;
+    box-shadow: none !important;
+    outline: none !important;
+    background-color: transparent !important; /* optional */
+}
+
+.no-border:focus,
+.no-border:hover {
+    border: none !important;
+    box-shadow: none !important;
+    outline: none !important;
+}
+
+.hover-effect:hover {
+  background-color: #f0f1f0; /* or any hover style you want */
+  cursor: default;
+}
+
+.swal2-shortcut-popup {
+  border-radius: 12px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+}
+
+.shortcut-trigger {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #007bff;
+  font-weight: 500;
+}
+
+.shortcut-trigger:hover {
+  text-decoration: underline;
+}

@@ -1,0 +1,65 @@
+/* .floating-select-container {
+  position: relative;
+  margin: 2px 0;
+}
+
+.floating-select-container label {
+  position: absolute;
+  left: 12px;
+  top: 14px;
+  font-size: 16px;
+  color: #000000;
+  pointer-events: none;
+  transition: 0.2s ease all;
+  z-index: 1;
+  background-color: transparent;
+  padding: 0 4px;
+}
+
+.floating-select-container.filled label {
+  top: -5px;
+  font-size: 12px;
+  color: #000000;
+} */
+
+
+.floating-select-wrapper {
+  position: relative;
+  margin: 2px 0;
+}
+
+.floating-select-container {
+  position: relative;
+}
+
+.floating-label {
+  position: absolute;
+  top: 14Px;
+  left: 12px;
+  color: #000000;
+  /* transform: translateY(-50%); */
+  transition: all 0.2s ease-out;
+  background-color: transparent;
+  padding: 0 4px;
+  font-size: 16px;
+  pointer-events: none;
+  z-index: 1;
+
+}
+
+.floating-select-container.focused .floating-label,
+.floating-select-container.filled .floating-label {
+  top: 0px;
+  left: 8px;
+  font-size: 12px;
+  color:  #000000;
+  z-index: 1;
+}
+
+.floating-select-container.focused .css-1wa3eu0-placeholder,
+.floating-select-container.filled .css-1wa3eu0-placeholder {
+  opacity: 0;
+  color:  #000000;
+}
+
+

@@ -1,0 +1,60 @@
+.raw-response-card {
+  background: rgba(16, 24, 39, 0.6);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  border-radius: 16px;
+  padding: 24px;
+  animation: fadeInUp 0.5s ease;
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.raw-response-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.raw-response-icon-wrapper {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(239, 68, 68, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.raw-response-icon {
+  width: 20px;
+  height: 20px;
+  color: var(--destructive);
+}
+
+.raw-response-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--destructive);
+}
+
+.raw-response-content {
+  padding: 16px;
+  border-radius: 12px;
+  background: rgba(30, 41, 59, 0.5);
+  border: 1px solid rgba(51, 65, 85, 0.3);
+  font-size: 14px;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--muted-foreground);
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
