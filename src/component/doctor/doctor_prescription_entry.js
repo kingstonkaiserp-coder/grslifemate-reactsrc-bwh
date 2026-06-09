@@ -145,6 +145,12 @@ const DoctorPrescriptionEntry = () => {
     const [labBills, setLabBills] = useState([]);
     const [labBillsModal, setLabBillsModal] = useState(false);
 
+    const [xrayList, setXrayList] = useState([]);
+    const [xrayModal, setXrayModal] = useState(false);
+    const [xrayNotes, setXrayNotes] = useState([]);
+    const [xrayNotesModal, setXrayNotesModal] = useState(false);
+    const [xrayLoading, setXrayLoading] = useState(false);
+
     const [focusedInput, setFocusedInput] = useState(null);
 
     const labTestValues = React.useMemo(() => {
@@ -358,6 +364,99 @@ const DoctorPrescriptionEntry = () => {
             setLoading(false);
         }
     }
+
+    const handleLastLabReportClick = async () => {
+        try {
+            setLoading(true);
+            const res = await axios.post(
+                `${NODE_BASE_URL}/doctor/lab_test_report`,
+                { patient_id: patient_id }
+            );
+            const list = res.data.lab_test_report || [];
+            if (list.length > 0) {
+                const sorted = [...list].sort((a, b) => {
+                    const numA = parseInt(a.lab_report_id?.toString().replace(/\D/g, "")) || 0;
+                    const numB = parseInt(b.lab_report_id?.toString().replace(/\D/g, "")) || 0;
+                    if (numA !== numB) {
+                        return numB - numA;
+                    }
+                    return b.lab_report_id?.toString().localeCompare(a.lab_report_id?.toString() || "") || 0;
+                });
+                const latest = sorted[0];
+                window.open(`${PUBLIC_URL}/total_lab_print/${latest.lab_report_id}`, '_blank');
+            } else {
+                message.warning("No lab test reports found for this patient");
+            }
+        } catch (error) {
+            message.error("Failed to load lab reports");
+            console.error(error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleLastMedicineBillClick = async () => {
+        try {
+            setLoading(true);
+            const res = await axios.post(
+                `${NODE_BASE_URL}/pharmacy/getCustomerBillsList/getCustomerBillsList`,
+                { patient_id: patient_id }
+            );
+            const list = res.data.bills_list || res.data.history || [];
+            if (list.length > 0) {
+                const sorted = [...list].sort((a, b) => {
+                    const numA = parseInt(a.id?.toString().replace(/\D/g, "")) || 0;
+                    const numB = parseInt(b.id?.toString().replace(/\D/g, "")) || 0;
+                    if (numA !== numB) {
+                        return numB - numA;
+                    }
+                    return b.id?.toString().localeCompare(a.id?.toString() || "") || 0;
+                });
+                const latest = sorted[0];
+                handleViewBill(latest.id);
+            } else {
+                message.warning("No medicine bills found for this patient");
+            }
+        } catch (error) {
+            message.error("Failed to load medicine bills");
+            console.error(error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const fetchXrayList = async () => {
+        try {
+            setLoading(true);
+            const res = await axios.get(
+                `${NODE_BASE_URL}/doctor/patient_xray_list/${patient_id}`
+            );
+            setXrayList(res.data.xray_list || []);
+            setXrayModal(true);
+        } catch (error) {
+            message.error("Failed to load patient xray list");
+            console.error(error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const fetchXrayNotes = async (bill_id, description) => {
+        try {
+            setXrayLoading(true);
+            const res = await axios.post(
+                `${NODE_BASE_URL}/doctor/xray_notes`,
+                { bill_id, description }
+            );
+            setXrayNotes(res.data.notes || []);
+            setXrayNotesModal(true);
+        } catch (error) {
+            message.error("Failed to load xray notes");
+            console.error(error);
+        } finally {
+            setXrayLoading(false);
+        }
+    };
 
     // Refresh form for new data entry
     const handleRefreshForm = () => {
@@ -1074,6 +1173,27 @@ const DoctorPrescriptionEntry = () => {
                 extra={
                     <>
                         <Button
+                            type="primary"
+                            onClick={handleLastLabReportClick}
+                            style={{ marginRight: "8px" }}
+                        >
+                            Lab Test Report
+                        </Button>
+                        <Button
+                            type="primary"
+                            onClick={handleLastMedicineBillClick}
+                            style={{ marginRight: "8px" }}
+                        >
+                            Medicines Bills List
+                        </Button>
+                        <Button
+                            type="primary"
+                            onClick={fetchXrayList}
+                            style={{ marginRight: "8px" }}
+                        >
+                            Xray Report
+                        </Button>
+                        <Button
                             icon={<ReloadOutlined />}
                             onClick={handleRefreshForm}
                             style={{ marginRight: "8px" }}
@@ -1588,10 +1708,10 @@ const DoctorPrescriptionEntry = () => {
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingRight: '30px' }}>
                         <span>Previous Visit History</span>
                         <div>
-                            <Button type="primary" size="small" onClick={() => setLabBillsModal(true)} style={{ marginRight: '8px' }}>
+                            <Button type="primary" size="small" onClick={() => { labBillList(); setLabBillsModal(true); }} style={{ marginRight: '8px' }}>
                                 Lab Test Report
                             </Button>
-                            <Button type="primary" size="small" onClick={() => setBillsModal(true)}>
+                            <Button type="primary" size="small" onClick={() => { fetchMedicinesBills(); setBillsModal(true); }}>
                                 Medicines Bills List
                             </Button>
                         </div>
@@ -1868,6 +1988,92 @@ const DoctorPrescriptionEntry = () => {
                     handleInvoiceMedicines={handleInvoiceMedicines}
                 />
             )}
+
+            {/* Xray Visits Modal */}
+            <Modal
+                title="Xray Visits"
+                open={xrayModal}
+                onCancel={() => setXrayModal(false)}
+                footer={null}
+                width={1000}
+            >
+                <AntTable
+                    dataSource={xrayList}
+                    rowKey={(record) => `${record.bill_id}_${record.act_description}`}
+                    loading={loading}
+                    pagination={{ pageSize: 10 }}
+                >
+                    <AntTable.Column title="Sno" render={(_, __, index) => index + 1} />
+                    <AntTable.Column title="Visit Id" dataIndex="visit_id" />
+                    <AntTable.Column title="Bill Id" dataIndex="bill_id" />
+                    <AntTable.Column
+                        title="Open Date"
+                        dataIndex="order_date"
+                        render={(date) => date ? moment(date).format("DD-MM-YYYY") : "-"}
+                    />
+                    <AntTable.Column title="Description" dataIndex="act_description" />
+                    <AntTable.Column title="Status" dataIndex="status" />
+                    <AntTable.Column
+                        title="Action"
+                        render={(_, record) => (
+                            <Button
+                                type="primary"
+                                size="small"
+                                onClick={() => fetchXrayNotes(record.bill_id, record.act_description)}
+                            >
+                                View Note
+                            </Button>
+                        )}
+                    />
+                </AntTable>
+            </Modal>
+
+            {/* Xray Notes Modal ("All Notes") */}
+            <Modal
+                title="All Notes"
+                open={xrayNotesModal}
+                onCancel={() => setXrayNotesModal(false)}
+                footer={null}
+                width={1000}
+            >
+                <AntTable
+                    dataSource={xrayNotes}
+                    rowKey="id"
+                    loading={xrayLoading}
+                    pagination={false}
+                >
+                    <AntTable.Column title="SL" render={(_, __, index) => index + 1} />
+                    <AntTable.Column
+                        title="Date"
+                        dataIndex="created_at"
+                        render={(date) => date ? moment(date).format("YYYY-MM-DD HH:mm:ss") : "-"}
+                    />
+                    <AntTable.Column title="Bill ID" dataIndex="bill_id" />
+                    <AntTable.Column title="Notes" dataIndex="notes" />
+                    <AntTable.Column
+                        title="Images / Files"
+                        render={(_, record) => {
+                            if (!record.file_path) return "-";
+                            const base = BASE_URL.replace(/\/api$/, "");
+                            const imageUrl = `${base}/xray/${record.file_path}`;
+                            const isImage = /\.(jpg|jpeg|png|gif|webp)$/i.test(record.file_path);
+                            return (
+                                <div style={{ cursor: 'pointer' }} onClick={() => window.open(imageUrl, '_blank')}>
+                                    {isImage ? (
+                                        <img 
+                                            src={imageUrl} 
+                                            alt="Xray Thumbnail" 
+                                            style={{ width: '80px', height: 'auto', border: '1px solid #ccc', borderRadius: '4px' }} 
+                                        />
+                                    ) : (
+                                        <span style={{ color: '#1890ff', textDecoration: 'underline' }}>View File</span>
+                                    )}
+                                </div>
+                            );
+                        }}
+                    />
+                </AntTable>
+            </Modal>
         </div>
     );
 };
