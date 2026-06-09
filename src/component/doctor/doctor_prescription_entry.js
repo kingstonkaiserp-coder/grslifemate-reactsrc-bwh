@@ -526,7 +526,7 @@ const DoctorPrescriptionEntry = () => {
             // Enter key navigation: focus next input
             if (e.key === "Enter") {
                 const currentElement = document.activeElement;
-                
+
                 // Let TextArea behave normally (new line on enter)
                 if (currentElement && currentElement.tagName === "TEXTAREA") {
                     return;
@@ -730,7 +730,7 @@ const DoctorPrescriptionEntry = () => {
             doc.text(`Patient Name: ${patientInfo?.first_name || ""} ${patientInfo?.last_name || ""}`, 10, 40);
             doc.text(`Age/Gender: ${patientInfo?.age || "N/A"} / ${patientInfo?.gender || "N/A"}`, 10, 46);
             doc.text(`Patient ID: ${patient_id}`, 10, 52);
-            doc.text(`Doctor: Dr. ${doctorName}`, 140, 40);
+            doc.text(`Doctor: ${doctorName}`, 140, 40);
             doc.text(`Date: ${moment().format("DD-MM-YYYY")}`, 140, 46);
             doc.text(`Visit ID: ${visit_id}`, 140, 52);
 
@@ -900,7 +900,7 @@ const DoctorPrescriptionEntry = () => {
             // Doctor Signature
             yPos = checkPageBreak(yPos, 15);
             doc.setFont("helvetica", "bold");
-            doc.text(`Dr. ${doctorName}`, 140, yPos);
+            doc.text(`${doctorName}`, 140, yPos);
             doc.setFont("helvetica", "normal");
             doc.text("Doctor Signature", 140, yPos + 5);
 
@@ -951,7 +951,7 @@ const DoctorPrescriptionEntry = () => {
             doc.text(`Patient Name: ${patientInfo?.first_name || ""} ${patientInfo?.last_name || ""}`, 10, 40);
             doc.text(`Age/Gender: ${patientInfo?.age || "N/A"} / ${patientInfo?.gender || "N/A"}`, 10, 46);
             doc.text(`Patient ID: ${patient_id}`, 10, 52);
-            doc.text(`Doctor: Dr. ${record.doctor_name || doctorName}`, 140, 40);
+            doc.text(`Doctor: ${record.doctor_name || doctorName}`, 140, 40);
             doc.text(`Date: ${moment(record.visit_date).format("DD-MM-YYYY")}`, 140, 46);
             doc.text(`Visit ID: ${record.visit_id}`, 140, 52);
 
@@ -1126,7 +1126,7 @@ const DoctorPrescriptionEntry = () => {
             // Doctor Signature
             yPos = checkPageBreak(yPos, 15);
             doc.setFont("helvetica", "bold");
-            doc.text(`Dr. ${record.doctor_name || doctorName}`, 140, yPos);
+            doc.text(`${record.doctor_name || doctorName}`, 140, yPos);
             doc.setFont("helvetica", "normal");
             doc.text("Doctor Signature", 140, yPos + 5);
 
@@ -1808,7 +1808,7 @@ const DoctorPrescriptionEntry = () => {
                                 <strong>Patient ID:</strong> {patient_id}
                             </Col>
                             <Col span={12} style={{ textAlign: 'right' }}>
-                                <strong>Doctor:</strong> Dr. {selectedRecord.doctor_name || doctorName}<br />
+                                <strong>Doctor:</strong>{selectedRecord.doctor_name || doctorName}<br />
                                 <strong>Date:</strong> {moment(selectedRecord.visit_date).format("DD-MM-YYYY hh:mm A")}<br />
                                 <strong>Visit ID:</strong> {selectedRecord.visit_id}
                             </Col>
@@ -1882,7 +1882,7 @@ const DoctorPrescriptionEntry = () => {
                         </div>
 
                         <div style={{ textAlign: 'right', marginTop: '40px' }}>
-                            <strong>Dr. {selectedRecord.doctor_name || doctorName}</strong><br />
+                            <strong>{selectedRecord.doctor_name || doctorName}</strong><br />
                             Doctor Signature
                         </div>
                     </div>
@@ -2060,10 +2060,10 @@ const DoctorPrescriptionEntry = () => {
                             return (
                                 <div style={{ cursor: 'pointer' }} onClick={() => window.open(imageUrl, '_blank')}>
                                     {isImage ? (
-                                        <img 
-                                            src={imageUrl} 
-                                            alt="Xray Thumbnail" 
-                                            style={{ width: '80px', height: 'auto', border: '1px solid #ccc', borderRadius: '4px' }} 
+                                        <img
+                                            src={imageUrl}
+                                            alt="Xray Thumbnail"
+                                            style={{ width: '80px', height: 'auto', border: '1px solid #ccc', borderRadius: '4px' }}
                                         />
                                     ) : (
                                         <span style={{ color: '#1890ff', textDecoration: 'underline' }}>View File</span>

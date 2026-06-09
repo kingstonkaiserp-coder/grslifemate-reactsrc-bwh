@@ -4,7 +4,7 @@ import axios from 'axios';
 //import Select from 'react-select';
 import { Form, Input, Select, Modal, Button, Row, Col, Descriptions, message } from 'antd';
 import { BASE_URL, NODE_BASE_URL, PUBLIC_URL } from '../../App';
-import moment from 'moment';
+import dayjs from 'dayjs';
 import { MdDeleteForever } from "react-icons/md";
 import { DatePicker } from 'antd';
 import Swal from 'sweetalert2';
@@ -51,8 +51,8 @@ const Billing = () => {
   const [serviceItems, setServiceItems] = useState([]);
   const [selectedService, setSelectedService] = useState('');
   const [quantity, setQuantity] = useState(1);
-  const [normalOrderDate, setNormalOrderDate] = useState(moment());
-  const [orderDateDoctor, setOrderDateDoctor] = useState(moment());
+  const [normalOrderDate, setNormalOrderDate] = useState(dayjs());
+  const [orderDateDoctor, setOrderDateDoctor] = useState(dayjs());
   const [orderDate, setOrderDate] = useState(new Date().toISOString().split('T')[0]);
   const [orderDateBad, setOrderDateBad] = useState(new Date().toISOString().split('T')[0]);
   const [customeorderDate, setCustomeorderDate] = useState(new Date().toISOString().split('T')[0]);
@@ -102,8 +102,8 @@ const Billing = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [reason, setReason] = useState('');
-  const [cancelDate] = useState(moment().format('YYYY-MM-DD'));
-  const [cancelTime] = useState(moment().format('HH:mm'));
+  const [cancelDate] = useState(dayjs().format('YYYY-MM-DD'));
+  const [cancelTime] = useState(dayjs().format('HH:mm'));
   const [show , setShow] = useState(false);
 
   const [dateTime, setDateTime] = useState("");
@@ -384,7 +384,7 @@ const Billing = () => {
           normal_items.current.focus();
     try {
 
-      const now = moment();
+      const now = dayjs();
 
       const response = await axios.post(NODE_BASE_URL +'/bill_patient/add_order/add_order', {
         service_items: selectedService,
@@ -430,7 +430,7 @@ const Billing = () => {
     }
 
     try {
-      const now = moment();
+      const now = dayjs();
       const response = await axios.post(NODE_BASE_URL + '/bill_patient/add_order/add_order', {
         service_items: service.id,
         order_date: now.format("YYYY-MM-DD"),
@@ -471,7 +471,7 @@ const Billing = () => {
       }
 
       try {
-        const now = moment();
+        const now = dayjs();
         const response = await axios.post(NODE_BASE_URL + '/bill_patient/add_order/add_order', {
           service_items: service.id,
           order_date: now.format("YYYY-MM-DD"),
@@ -998,7 +998,7 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
 
       <Descriptions bordered column={3} size="small">
         <Descriptions.Item label={<b>Bill Id (type)</b>}>{billData?.bill_id}</Descriptions.Item>
-        <Descriptions.Item label={<b>Open Date</b>}>{billData?.created_at ? moment(billData.created_at).format('YYYY-MM-DD hh:mm A') : ''}</Descriptions.Item>
+        <Descriptions.Item label={<b>Open Date</b>}>{billData?.created_at ? dayjs(billData.created_at).format('YYYY-MM-DD hh:mm A') : ''}</Descriptions.Item>
         <Descriptions.Item label={<b>Patient Id</b>}>{patient_id}</Descriptions.Item>
         <Descriptions.Item label={<b>Consultation Type</b>}>{categoryname}</Descriptions.Item>
         <Descriptions.Item label={<b>Rate Plan</b>}>{orgname}</Descriptions.Item>
@@ -1434,7 +1434,7 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
                 {doctorPrescription && doctorPrescription.length > 0 ? (
                   doctorPrescription.map((presc, idx) => (
                     <tr key={idx}>
-                      <td>{moment(presc.created_at).format('DD-MM-YYYY HH:mm')}</td>
+                      <td>{dayjs(presc.created_at).format('DD-MM-YYYY HH:mm')}</td>
                       <td>{presc.doc_visit_id}</td>
                       <td>{presc.doctor_name}</td>
                       <td>

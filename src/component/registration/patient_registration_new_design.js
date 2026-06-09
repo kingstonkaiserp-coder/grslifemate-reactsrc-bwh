@@ -716,13 +716,13 @@ const PatientRegistration = () => {
             padding: 10px 14px;
         }
         .pr-pat-badge {
-            background: rgba(255,255,255,0.2);
-            border: 1px solid rgba(255,255,255,0.35);
+            background: rgb(209 209 209 / 60%);
+            border: 1px solid rgb(255 255 255 / 58%);
             border-radius: 4px;
             padding: 2px 8px;
             font-family: var(--font-head);
             font-size: 9px;
-            color: #fff;
+            color: #ffffffff;
             letter-spacing: 0.08em;
         }
 
@@ -1093,7 +1093,7 @@ const PatientRegistration = () => {
                     <div className="pr-form-card">
                         <div className="pr-form-card-header revisit">
                             <h4>📑 REVISIT REGISTRATION</h4>
-                            {patientData && <span className="pr-pat-badge">ID: {patientData}</span>}
+                            {patientData && <span className="pr-pat-badge" style={{ fontSize: 16, color: "#ffffffff" }}>ID: {patientData}</span>}
                         </div>
                         <div className="pr-form-card-body">
                             <div className="pr-search-section" style={{ background: "#f9fbfc", padding: "10px", borderRadius: "var(--radius-sm)", marginBottom: "15px", border: "1px solid var(--border)" }}>
@@ -1450,7 +1450,7 @@ const PatientRegistration = () => {
                     <div className="pr-form-card">
                         <div className="pr-form-card-header new-reg">
                             <h4>🆕 NEW PATIENT REGISTRATION</h4>
-                            <span className="pr-pat-badge">NEW PATIENT</span>
+                            <span className="pr-pat-badge" >NEW PATIENT</span>
                         </div>
                         <div className="pr-form-card-body">
                             <div className="pr-search-section" style={{ background: "#f9fbfc", padding: "10px", borderRadius: "var(--radius-sm)", marginBottom: "15px", border: "1px solid var(--border)" }}>

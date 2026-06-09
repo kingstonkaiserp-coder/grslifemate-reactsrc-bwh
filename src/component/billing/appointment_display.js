@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Modal, Form, Input, Select, DatePicker, TimePicker, Button, Switch, message, Tag, Space, Spin, Row, Col } from 'antd';
 import { Table, Badge } from 'react-bootstrap';
 import { SearchOutlined, EyeOutlined, DeleteOutlined, ReloadOutlined, PlusOutlined } from '@ant-design/icons';
-import moment from 'moment';
+import dayjs from 'dayjs';
 import axios from 'axios';
 import { BASE_URL, NODE_BASE_URL, PUBLIC_URL } from '../../App';
 import { useNavigate } from 'react-router-dom';
@@ -480,8 +480,8 @@ const PatientVisitDetail = () => {
                                 </a>
                               </td>
                               <td>{`${record.title || ''} ${record.first_name || ''} ${record.last_name || ''}`.trim()}</td>
-                              <td>{record.consulting_date ? moment(record.consulting_date).format('DD-MM-YYYY') : '-'}</td>
-                              <td>{record.updated_at ? moment(record.updated_at).format('DD-MM-YYYY') : moment(record.consulting_date).format('DD-MM-YYYY')}</td>
+                              <td>{record.consulting_date ? dayjs(record.consulting_date).format('DD-MM-YYYY') : '-'}</td>
+                              <td>{record.updated_at ? dayjs(record.updated_at).format('DD-MM-YYYY') : dayjs(record.consulting_date).format('DD-MM-YYYY')}</td>
                               <td>
                                 <Badge bg={record.status === 'pending' ? 'success' : 'danger'}>
                                   {record.status}
@@ -588,12 +588,12 @@ const PatientVisitDetail = () => {
 
           <Row gutter={16}>
             <Col span={8}>
-              <Form.Item label="Date" style={{ fontWeight: 'bold' }} name="payment_date" initialValue={moment().format('YYYY-MM-DD')}>
+              <Form.Item label="Date" style={{ fontWeight: 'bold' }} name="payment_date" initialValue={dayjs().format('YYYY-MM-DD')}>
                 <Input readOnly />
               </Form.Item>
             </Col>
             <Col span={8}>
-              <Form.Item label="Time" style={{ fontWeight: 'bold' }} name="payment_time" initialValue={moment().format('HH:mm')}>
+              <Form.Item label="Time" style={{ fontWeight: 'bold' }} name="payment_time" initialValue={dayjs().format('HH:mm')}>
                 <Input readOnly />
               </Form.Item>
             </Col>
@@ -847,7 +847,7 @@ const PatientVisitDetail = () => {
                 <td style={{ width: '10%' }}>
                   <Form.Item
                     name="d_date"
-                    initialValue={moment()}
+                    initialValue={dayjs()}
                     rules={[{ required: true, message: 'Please select discharge date' }]}
                   >
                     <DatePicker
@@ -855,7 +855,7 @@ const PatientVisitDetail = () => {
                       format="YYYY-MM-DD"
                       disabledDate={(current) => {
                         // Disable dates before admission date
-                        const admissionDate = moment(patientData.admission_date[0]?.admission_date);
+                        const admissionDate = dayjs(patientData.admission_date[0]?.admission_date);
                         return current && current < admissionDate.startOf('day');
                       }}
                     />
@@ -865,7 +865,7 @@ const PatientVisitDetail = () => {
                 <td style={{ width: '10%' }}>
                   <Form.Item
                     name="d_time"
-                    initialValue={moment()}
+                    initialValue={dayjs()}
                     rules={[{ required: true, message: 'Please select discharge time' }]}
                   >
                     <TimePicker style={{ width: '100%' }} format="HH:mm" />
