@@ -1,21 +1,21 @@
-import React, { useRef, useCallback , useEffect , useState} from 'react';
-import { 
-  Form, 
-  Input, 
-  Button, 
+import React, { useRef, useCallback, useEffect, useState } from 'react';
+import {
+  Form,
+  Input,
+  Button,
   Select,
   Space,
-  Card, 
-  Row, 
-  Col, 
-  Typography, 
-  Divider, 
-  Table, 
-  Tag 
+  Card,
+  Row,
+  Col,
+  Typography,
+  Divider,
+  Table,
+  Tag
 } from 'antd';
-import { 
-  SaveOutlined, 
-  EyeOutlined, 
+import {
+  SaveOutlined,
+  EyeOutlined,
   ArrowLeftOutlined,
   UserOutlined,
   CalendarOutlined,
@@ -76,49 +76,50 @@ const LabReportForm = () => {
     return date.isValid() ? date : null;
   };
 
-    useEffect(() => {
-      const firstRef = textareaRefs.current.get(0);
-      if (firstRef) firstRef.focus();
-    }, []);
+  useEffect(() => {
+    const firstRef = textareaRefs.current.get(0);
+    if (firstRef) firstRef.focus();
+  }, []);
 
   let globalTextareaIndex = 0;
 
-      // const handleKeyDown = useCallback((currentIndex, e) => {
-      //     if (e.key === 'Enter') {
-      //       e.preventDefault();
+  // const handleKeyDown = useCallback((currentIndex, e) => {
+  //     if (e.key === 'Enter') {
+  //       e.preventDefault();
 
-      //       const nextIndex = currentIndex + 1;
-      //       const nextRef = textareaRefs.current.get(nextIndex); // Get from Map
+  //       const nextIndex = currentIndex + 1;
+  //       const nextRef = textareaRefs.current.get(nextIndex); // Get from Map
 
-      //       if (nextRef) {
-      //         nextRef.focus();
-      //       } else {
-      //         console.warn(`No TextArea at index ${nextIndex}`);
-      //         console.log('Current Textarea Refs:', textareaRefs.current);
-      //       }
-      //     }
-      //   }, []);
+  //       if (nextRef) {
+  //         nextRef.focus();
+  //       } else {
+  //         console.warn(`No TextArea at index ${nextIndex}`);
+  //         console.log('Current Textarea Refs:', textareaRefs.current);
+  //       }
+  //     }
+  //   }, []);
 
-        
-const handleKeyDown = useCallback((currentIndex, e) => {
-  if (e.key === 'Enter' || e.key === 'ArrowDown') {
-    e.preventDefault();
-    const nextRef = textareaRefs.current.get(currentIndex + 1);
-    if (nextRef) {
-      nextRef.focus();
-      nextRef.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+  const handleKeyDown = useCallback((currentIndex, e) => {
+    // e.key === 'Enter' ||
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      const nextRef = textareaRefs.current.get(currentIndex + 1);
+      if (nextRef) {
+        nextRef.focus();
+        nextRef.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
     }
-  }
 
-  if (e.key === 'ArrowUp') {
-    e.preventDefault();
-    const prevRef = textareaRefs.current.get(currentIndex - 1);
-    if (prevRef) {
-      prevRef.focus();
-      prevRef.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      const prevRef = textareaRefs.current.get(currentIndex - 1);
+      if (prevRef) {
+        prevRef.focus();
+        prevRef.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
     }
-  }
-}, []);
+  }, []);
 
 
   //const flattenedTestValues = label_value.flat();
@@ -129,39 +130,39 @@ const handleKeyDown = useCallback((currentIndex, e) => {
 
     try {
 
-    const data = {
-       ...values,
-       c_date: values.c_date ? moment(values.c_date).format('YYYY-MM-DD HH:mm:ss') : null,
-       r_date: values.r_date ? moment(values.r_date).format('YYYY-MM-DD HH:mm:ss') : null,
-       username,
-    }
-    axios.post(BASE_URL + '/lab_report_store_new', data)
-      .then((res) => {
-        const response = res.data;
+      const data = {
+        ...values,
+        c_date: values.c_date ? moment(values.c_date).format('YYYY-MM-DD HH:mm:ss') : null,
+        r_date: values.r_date ? moment(values.r_date).format('YYYY-MM-DD HH:mm:ss') : null,
+        username,
+      }
+      axios.post(BASE_URL + '/lab_report_store_new', data)
+        .then((res) => {
+          const response = res.data;
 
-        if (response.data === 'Preview') {
-          // Open Preview in same tab
-          window.open(`${PUBLIC_URL}/total_lab_print_preview/${response.report_id_preview}/${response.report_id_preview2}`, '_blank');
-        } else if (response.data === 'Report') {
-          // Open Report in new tab
-          window.open(`${PUBLIC_URL}/total_lab_print/${response.report_id}`, '_blank');
-          navigate(-1); // Go back to previous page
-        } else {
-          console.log('Unexpected response:', response);
-        }
-      })
-      .catch((error) => {
-        console.error('Error submitting form:', error);
-        Swal.fire({
-          icon: 'error',
-          title: 'Error',
-          text: error?.response?.data?.message || 'An error occurred while submitting the form.',
+          if (response.data === 'Preview') {
+            // Open Preview in same tab
+            window.open(`${PUBLIC_URL}/total_lab_print_preview/${response.report_id_preview}/${response.report_id_preview2}`, '_blank');
+          } else if (response.data === 'Report') {
+            // Open Report in new tab
+            window.open(`${PUBLIC_URL}/total_lab_print/${response.report_id}`, '_blank');
+            navigate(-1); // Go back to previous page
+          } else {
+            console.log('Unexpected response:', response);
+          }
+        })
+        .catch((error) => {
+          console.error('Error submitting form:', error);
+          Swal.fire({
+            icon: 'error',
+            title: 'Error',
+            text: error?.response?.data?.message || 'An error occurred while submitting the form.',
+          });
+        }).finally(() => {
+          setLoadingType(null);
         });
-      }).finally(() =>{
-         setLoadingType(null);
-      });
 
-  } catch (error) {
+    } catch (error) {
       console.error('Error submitting form:', error);
       Swal.fire({
         icon: 'error',
@@ -179,45 +180,45 @@ const handleKeyDown = useCallback((currentIndex, e) => {
     { key: '3', slNo: 3, ns1: '-', igm: '+', igg: '-', value: 'Primary Dengue' },
     { key: '4', slNo: 4, ns1: '+', igm: '-', igg: '+', value: 'Secondary Dengue' },
     { key: '5', slNo: 5, ns1: '+', igm: '+', igg: '+', value: 'Secondary Dengue' },
-    { 
-      key: '6', 
-      slNo: 6, 
-      ns1: '-', 
-      igm: '+', 
-      igg: '+', 
-      value: 'Primary Dengue, if [IgM>IgG]\nSecondary Dengue, if [IgG>IgM]' 
+    {
+      key: '6',
+      slNo: 6,
+      ns1: '-',
+      igm: '+',
+      igg: '+',
+      value: 'Primary Dengue, if [IgM>IgG]\nSecondary Dengue, if [IgG>IgM]'
     },
     { key: '7', slNo: 7, ns1: '-', igm: '-', igg: '+', value: 'Secondary Dengue' }
   ];
 
   const dengueColumns = [
-    { 
-      title: 'Sl No', 
-      dataIndex: 'slNo', 
+    {
+      title: 'Sl No',
+      dataIndex: 'slNo',
       key: 'slNo',
       render: (text) => <Text strong style={{ color: COLORS.PRIMARY }}>{text}</Text>
     },
-    { 
-      title: 'NS1', 
-      dataIndex: 'ns1', 
+    {
+      title: 'NS1',
+      dataIndex: 'ns1',
       key: 'ns1',
       render: (text) => <Text style={{ color: text === '+' ? COLORS.ERROR : COLORS.SUCCESS }}>{text}</Text>
     },
-    { 
-      title: 'IgM', 
-      dataIndex: 'igm', 
+    {
+      title: 'IgM',
+      dataIndex: 'igm',
       key: 'igm',
       render: (text) => <Text style={{ color: text === '+' ? COLORS.ERROR : COLORS.SUCCESS }}>{text}</Text>
     },
-    { 
-      title: 'IgG', 
-      dataIndex: 'igg', 
+    {
+      title: 'IgG',
+      dataIndex: 'igg',
       key: 'igg',
       render: (text) => <Text style={{ color: text === '+' ? COLORS.ERROR : COLORS.SUCCESS }}>{text}</Text>
     },
-    { 
-      title: 'Value', 
-      dataIndex: 'value', 
+    {
+      title: 'Value',
+      dataIndex: 'value',
       key: 'value',
       render: (text) => <pre style={{ margin: 0, color: COLORS.HEADER }}>{text}</pre>
     }
@@ -225,7 +226,7 @@ const handleKeyDown = useCallback((currentIndex, e) => {
 
   const StatusTag = ({ status }) => {
     let color, icon;
-    switch(status) {
+    switch (status) {
       case 'low':
         color = COLORS.WARNING;
         icon = '🟡';
@@ -248,17 +249,17 @@ const handleKeyDown = useCallback((currentIndex, e) => {
   const onSubmitButtonClick = (value) => {
 
     setLoadingType(value);
-        if (value == 'submit') {
-            form.setFieldsValue({ submit: value, preview: '' });
-        } else {
-            form.setFieldsValue({ submit: '', preview: value });
-        }
-        form.submit();
-    };
+    if (value == 'submit') {
+      form.setFieldsValue({ submit: value, preview: '' });
+    } else {
+      form.setFieldsValue({ submit: '', preview: value });
+    }
+    form.submit();
+  };
 
   return (
     <div style={{ padding: 0, background: '#f0f2f5' }}>
-      <Card 
+      <Card
         title="PATIENT INFORMATION"
         headStyle={{
           //background: '#d90909ff',
@@ -275,21 +276,21 @@ const handleKeyDown = useCallback((currentIndex, e) => {
             <Space>
               <UserOutlined />
               <Text strong style={{ fontSize: '18px', fontWeight: 'bold' }}>Patient Name: </Text>
-              <Text style={{ fontSize: '15px', fontWeight: '400'}}>{patient_info[0]?.title} {patient_info[0]?.first_name}</Text>
+              <Text style={{ fontSize: '15px', fontWeight: '400' }}>{patient_info[0]?.title} {patient_info[0]?.first_name}</Text>
             </Space>
           </Col>
           <Col xs={24} sm={12} md={6}>
             <Space>
               <CalendarOutlined />
               <Text strong style={{ fontSize: '18px', fontWeight: 'bold' }}>Report Date: </Text>
-              <Text style={{ fontSize: '15px', fontWeight: '400'}}>{new Date().toLocaleDateString()}</Text>
+              <Text style={{ fontSize: '15px', fontWeight: '400' }}>{new Date().toLocaleDateString()}</Text>
             </Space>
           </Col>
           <Col xs={24} sm={12} md={6}>
             <Space>
               <UserOutlined />
               <Text strong style={{ fontSize: '18px', fontWeight: 'bold' }}>Age/Sex: </Text>
-              <Text style={{ fontSize: '15px', fontWeight: '400'}}>{patient_info[0]?.age}/{patient_info[0]?.gender}</Text>
+              <Text style={{ fontSize: '15px', fontWeight: '400' }}>{patient_info[0]?.age}/{patient_info[0]?.gender}</Text>
             </Space>
           </Col>
           <Col xs={24} sm={12} md={6}>
@@ -310,7 +311,7 @@ const handleKeyDown = useCallback((currentIndex, e) => {
             <Space>
               <MedicineBoxOutlined />
               <Text strong style={{ fontSize: '18px', fontWeight: 'bold' }}>Doctor: </Text>
-              <Text style={{ fontSize: '15px', fontWeight: '400'}}>{patient_info[0]?.cosulting_doctor}</Text>
+              <Text style={{ fontSize: '15px', fontWeight: '400' }}>{patient_info[0]?.cosulting_doctor}</Text>
             </Space>
           </Col>
         </Row>
@@ -332,9 +333,9 @@ const handleKeyDown = useCallback((currentIndex, e) => {
         <Form.Item name="visit_id" noStyle>
           <Input type="hidden" value={visit_id} />
         </Form.Item>
-        <Card 
-         // title="LABORATORY TEST REPORT"
-          headStyle={{ 
+        <Card
+          // title="LABORATORY TEST REPORT"
+          headStyle={{
             backgroundColor: 'linear-gradient(to left,rgb(7, 0, 138), rgb(7, 0, 138))',
             color: 'white',
             fontSize: '16px',
@@ -343,11 +344,11 @@ const handleKeyDown = useCallback((currentIndex, e) => {
           bodyStyle={{ padding: 24 }}
           style={{ marginBottom: 24 }}
         >
-         
-          <Row 
-            gutter={16} 
-            style={{ 
-             // backgroundColor: 'linear-gradient(to left,rgb(7, 0, 138), rgb(7, 0, 138))',
+
+          <Row
+            gutter={16}
+            style={{
+              // backgroundColor: 'linear-gradient(to left,rgb(7, 0, 138), rgb(7, 0, 138))',
               backgroundImage: 'linear-gradient(to left,rgb(7, 0, 138), rgb(7, 0, 138))',
               color: 'white',
               padding: '12px',
@@ -375,9 +376,9 @@ const handleKeyDown = useCallback((currentIndex, e) => {
             return (
               <React.Fragment key={`${test.dig_id}-${index}`}>
                 {index === 0 || head_label[index] !== head_label[index - 1] ? (
-                  <Divider 
+                  <Divider
                     orientation="left"
-                    style={{ 
+                    style={{
                       color: COLORS.PRIMARY,
                       borderColor: COLORS.PRIMARY,
                       fontWeight: 'bold',
@@ -397,12 +398,12 @@ const handleKeyDown = useCallback((currentIndex, e) => {
 
                 {testValues.map((testItem, tabindex) => {
                   const fieldName = `test_${test.dig_id}_${testItem.test_label_id}`;
-                   const currentIndex = globalTextareaIndex++;
+                  const currentIndex = globalTextareaIndex++;
 
                   return (
-                    <Row 
-                      key={testItem.test_label_id} 
-                      gutter={[16,10]}
+                    <Row
+                      key={testItem.test_label_id}
+                      gutter={[16, 10]}
                       align="middle"
                       style={{
                         backgroundColor: 'white',
@@ -417,7 +418,7 @@ const handleKeyDown = useCallback((currentIndex, e) => {
                           <Input type="hidden" />
                         </Form.Item>
                         <Form.Item name={['charge_id', currentIndex]} initialValue={test.lab_id} noStyle>
-                          <Input type="hidden"/>
+                          <Input type="hidden" />
                         </Form.Item>
                         <Form.Item name={['label_id', currentIndex]} initialValue={testItem.test_label_id} noStyle>
                           <Input type="hidden" />
@@ -429,55 +430,55 @@ const handleKeyDown = useCallback((currentIndex, e) => {
                           {testItem.test_label}
                         </Text>
                       </Col>
-                      
+
                       <Col xs={24} md={4}>
                         <Form.Item name={['custom_value', currentIndex]} style={{ marginBottom: 0 }}>
                           <textarea
-                          rows={1}
-                          ref={(el) => {
-                            if (el) {
-                              textareaRefs.current.set(currentIndex, el);
-                            } else {
-                              textareaRefs.current.delete(currentIndex);
-                            }
-                          }}
-                          onKeyDown={(e) => handleKeyDown(currentIndex, e)}
-                          tabIndex={currentIndex}
-                        />
+                            rows={1}
+                            ref={(el) => {
+                              if (el) {
+                                textareaRefs.current.set(currentIndex, el);
+                              } else {
+                                textareaRefs.current.delete(currentIndex);
+                              }
+                            }}
+                            onKeyDown={(e) => handleKeyDown(currentIndex, e)}
+                            tabIndex={currentIndex}
+                          />
                         </Form.Item>
                       </Col>
-                      
+
                       <Col xs={24} md={4}>
-                      <Form.Item name={['default', currentIndex]} initialValue="" style={{ marginBottom: 0 }}>
-                        <Select
-                          style={{ width: '80%' }}
-                          onChange={(value) => form.setFieldsValue({ [fieldName]: value })}
-                          placeholder="SELECT DEFAULT"
-                        >
-                          <Option value=''>SELECT DEFAULT</Option>
-                          {label_default_value
-                            ?.filter(defaultItem => defaultItem.test_label_id === testItem.test_label_id)
-                            ?.map((defaultItem, idx) => (
-                              <Option key={idx} value={defaultItem.default_value}>
-                                {defaultItem.default_value}
-                              </Option>
-                            ))}
-                        </Select>
+                        <Form.Item name={['default', currentIndex]} initialValue="" style={{ marginBottom: 0 }}>
+                          <Select
+                            style={{ width: '80%' }}
+                            onChange={(value) => form.setFieldsValue({ [fieldName]: value })}
+                            placeholder="SELECT DEFAULT"
+                          >
+                            <Option value=''>SELECT DEFAULT</Option>
+                            {label_default_value
+                              ?.filter(defaultItem => defaultItem.test_label_id === testItem.test_label_id)
+                              ?.map((defaultItem, idx) => (
+                                <Option key={idx} value={defaultItem.default_value}>
+                                  {defaultItem.default_value}
+                                </Option>
+                              ))}
+                          </Select>
                         </Form.Item>
                       </Col>
-                      
+
                       <Col xs={24} md={2}>
                         <Form.Item name={['units', currentIndex]} initialValue={testItem.units} noStyle style={{ marginBottom: 0 }}>
-                        <Text style={{ fontSize: '15px' }}>
-                          {testItem.units}
-                        </Text>
-                         <Input type="hidden" />
+                          <Text style={{ fontSize: '15px' }}>
+                            {testItem.units}
+                          </Text>
+                          <Input type="hidden" />
                         </Form.Item>
-                           
+
                       </Col>
-                      
+
                       <Col xs={24} md={3}>
-                        <Form.Item name={['test_type', currentIndex]}  initialValue='normal' noStyle style={{ marginBottom: 0 }}>
+                        <Form.Item name={['test_type', currentIndex]} initialValue='normal' noStyle style={{ marginBottom: 0 }}>
                           <Select defaultValue="normal" style={{ width: '100%' }}>
                             <Option value="normal"><StatusTag status="normal" /></Option>
                             <Option value="low"><StatusTag status="low" /></Option>
@@ -486,10 +487,10 @@ const handleKeyDown = useCallback((currentIndex, e) => {
                           </Select>
                         </Form.Item>
                       </Col>
-                      
+
                       <Col xs={24} md={6}>
-                        <pre style={{ 
-                          whiteSpace: 'pre-wrap', 
+                        <pre style={{
+                          whiteSpace: 'pre-wrap',
                           margin: 0,
                           backgroundColor: COLORS.INFO_CARD,
                           padding: '8px',
@@ -499,15 +500,15 @@ const handleKeyDown = useCallback((currentIndex, e) => {
                         }}>
                           {testItem.reference_range}
                         </pre>
-                       
+
                         <Form.Item name={['ref_range', currentIndex]} initialValue={testItem.reference_range} noStyle>
-                            <Input type="hidden" />
+                          <Input type="hidden" />
                         </Form.Item>
                       </Col>
                       <Col xs={24} md={1}>
-                           <a href={`${PUBLIC_URL}/lab_old_data_view/${patient_info[0]?.patient_id}/${testItem.test_label}`}  target="_blank">
-                           <FaCirclePlus size={18} color='green' />
-                           </a>
+                        <a href={`${PUBLIC_URL}/lab_old_data_view/${patient_info[0]?.patient_id}/${testItem.test_label}`} target="_blank">
+                          <FaCirclePlus size={18} color='green' />
+                        </a>
                       </Col>
                     </Row>
                   );
@@ -517,10 +518,10 @@ const handleKeyDown = useCallback((currentIndex, e) => {
           })}
 
           {label.some(test => test.act_description === 'DENGUE(Elisa)') && (
-            <Card 
-              title="Dengue Test Comments" 
+            <Card
+              title="Dengue Test Comments"
               style={{ marginTop: 24 }}
-              headStyle={{ 
+              headStyle={{
                 backgroundColor: COLORS.WARNING,
                 color: 'white',
                 fontSize: '16px',
@@ -537,9 +538,9 @@ const handleKeyDown = useCallback((currentIndex, e) => {
             </Card>
           )}
 
-          <Divider 
+          <Divider
             orientation="left"
-            style={{ 
+            style={{
               color: COLORS.PRIMARY,
               borderColor: COLORS.DIVIDER,
               fontWeight: 'bold'
@@ -550,58 +551,58 @@ const handleKeyDown = useCallback((currentIndex, e) => {
 
           <Row gutter={16} style={{ marginBottom: 24 }}>
             <Col xs={24} md={12}>
-                <Form.Item
-                      label="Sample Collected Date/Time"
-                      name="c_date"
-                      rules={[{ required: true, message: 'Please select report date' }]}
-                      getValueProps={(value) => ({
-                        selected: value ? new Date(value) : null,
-                      })}
-                    >
-                      <DatePicker
-                        onChange={(date) => form.setFieldsValue({ c_date: date })}
-                        className="form-control"
-                        timeInputLabel="Time:"
-                        // showTimeSelect
-                        dateFormat="dd/MM/yyyy h:mm aa"
-                        placeholderText="Select a date"
-                        showTimeInput
-                      />
-                  </Form.Item>
+              <Form.Item
+                label="Sample Collected Date/Time"
+                name="c_date"
+                rules={[{ required: true, message: 'Please select report date' }]}
+                getValueProps={(value) => ({
+                  selected: value ? new Date(value) : null,
+                })}
+              >
+                <DatePicker
+                  onChange={(date) => form.setFieldsValue({ c_date: date })}
+                  className="form-control"
+                  timeInputLabel="Time:"
+                  // showTimeSelect
+                  dateFormat="dd/MM/yyyy h:mm aa"
+                  placeholderText="Select a date"
+                  showTimeInput
+                />
+              </Form.Item>
 
             </Col>
             <Col xs={24} md={12}>
               <Form.Item
-                  label="Report Date/Time"
-                  name="r_date"
-                  rules={[{ required: true, message: 'Please select report date' }]}
-                  getValueProps={(value) => ({
-                    selected: value ? new Date(value) : null,
-                  })}
-                >
-                  <DatePicker
-                    onChange={(date) => form.setFieldsValue({ r_date: date })}
-                    className="form-control"
-                    timeInputLabel="Time:"
-                    // showTimeSelect
-                    dateFormat="dd/MM/yyyy h:mm aa"
-                    placeholderText="Select a date"
-                    showTimeInput
-                  />
-                </Form.Item>
+                label="Report Date/Time"
+                name="r_date"
+                rules={[{ required: true, message: 'Please select report date' }]}
+                getValueProps={(value) => ({
+                  selected: value ? new Date(value) : null,
+                })}
+              >
+                <DatePicker
+                  onChange={(date) => form.setFieldsValue({ r_date: date })}
+                  className="form-control"
+                  timeInputLabel="Time:"
+                  // showTimeSelect
+                  dateFormat="dd/MM/yyyy h:mm aa"
+                  placeholderText="Select a date"
+                  showTimeInput
+                />
+              </Form.Item>
             </Col>
           </Row>
           <Row justify="center" style={{ marginBottom: 16 }}>
             <Form.Item name="submit" noStyle>
-                <Input type="hidden" />
+              <Input type="hidden" />
             </Form.Item>
             <Form.Item name="preview" noStyle>
-                <Input type="hidden" />
+              <Input type="hidden" />
             </Form.Item>
 
             <Space size="large">
-              <Button 
-                type="primary" 
+              <Button
+                type="primary"
                 name="submit"
                 value="submit"
                 icon={<SaveOutlined />}
@@ -621,7 +622,7 @@ const handleKeyDown = useCallback((currentIndex, e) => {
                 name="preview"
                 value="preview"
                 type="primary"
-                icon={<EyeOutlined />} 
+                icon={<EyeOutlined />}
                 size="large"
                 loading={loadingType === 'preview'}
                 style={{
@@ -633,8 +634,8 @@ const handleKeyDown = useCallback((currentIndex, e) => {
               >
                 Preview Report
               </Button>
-              <Button 
-                type="primary" 
+              <Button
+                type="primary"
                 icon={<ArrowLeftOutlined />}
                 size="large"
                 onClick={() => window.history.back()}

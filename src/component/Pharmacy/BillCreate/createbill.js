@@ -15,6 +15,7 @@ import 'bootstrap/dist/css/bootstrap.min.css';
 import 'bootstrap/dist/js/bootstrap.bundle.min';
 import { CiSaveDown1 } from "react-icons/ci";
 import { MdPrint } from "react-icons/md";
+import { VscSaveAll } from "react-icons/vsc";
 import dayjs from 'dayjs';
 import screenfull from 'screenfull';
 import { FullscreenOutlined, FullscreenExitOutlined } from '@ant-design/icons';
@@ -185,6 +186,10 @@ function Createbill() {
   const [viewPrescriptionModal, setViewPrescriptionModal] = useState(false);
   const [selectedPrescription, setSelectedPrescription] = useState(null);
   const [doctorVisitId, setDoctorVisitId] = useState([]);
+
+  const [estimationBillsButton, setEstimationBillsButton] = useState(false);
+  const [estimationBillsModal, setEstimationBillsModal] = useState(false);
+  const [estimationBillsData, setEstimationBillsData] = useState([]);
 
 
   const isMobile = window.innerWidth < 768;
@@ -424,6 +429,22 @@ function Createbill() {
 
       });
 
+
+      axios.post(NODE_BASE_URL + '/pharmacy/getEstimationBillsList/getEstimationBillsList', { patient_id: res.search_id }).then((response) => {
+        const data = response.data.estimation_bills_list;
+        if (data && data.length > 0) {
+          console.log("Estimation Bills Data:", data);
+          setEstimationBillsButton(true);
+          setEstimationBillsData(data);
+        } else {
+          setEstimationBillsButton(false);
+        }
+      }).catch((error) => {
+        setEstimationBillsButton(false);
+      }).finally(() => {
+
+      });
+
     }).catch(() => {
 
     }).finally(() => {
@@ -442,29 +463,63 @@ function Createbill() {
   };
 
 
-  const handleViewBill = (invoice_no) => {
+  const handleViewBill = (invoice_no, type) => {
     setShowModal(true);
-    setBillData({ invoice_no });
+    setBillData({ invoice_no, type });
   };
 
-  const handleInvoiceMedicines = async (selectedOption) => {
+  const handleViewEstimationBill = (invoice_no, type) => {
+    setShowModal(true);
+    setBillData({ invoice_no, type });
+  };
+
+
+
+  const handleInvoiceMedicines = async (selectedOption, type) => {
     try {
-      const response = await axios.post(
-        NODE_BASE_URL + '/pharmacy/getInvoiceMedicines_get_data/getInvoiceMedicines_get_data',
-        { invoice_no: selectedOption }
-      );
 
-      const res = response.data.product_data_details;
-      const medicinesArray = res.map(item => ({
-        label: item.med_label,
-        value: item.med_name,
-      }));
+      console.log('data type', type);
 
+      let response;
+      let res;
+      let medicinesArray;
+      if (type == 1) {
+        response = await axios.post(
+          NODE_BASE_URL + '/pharmacy/getInvoiceMedicines_get_data/getInvoiceMedicines_get_data',
+          { invoice_no: selectedOption }
+        );
+        res = response.data.product_data_details;
+        medicinesArray = res.map(item => ({
+          qty: 1,
+          label: item.med_label,
+          value: item.med_name
+        }));
+      }
+      else {
+        response = await axios.post(
+          NODE_BASE_URL + '/pharmacy/getEstimationInvoiceMedicines_get_data/getEstimationInvoiceMedicines_get_data',
+          { invoice_no: selectedOption }
+        );
+        res = response.data.product_data_details;
+        medicinesArray = res.map(item => ({
+          qty: item.qty ?? 1,
+          label: item.med_label,
+          value: item.med_name
+        }));
+      }
+
+      // const res = response.data.product_data_details;
+      // const medicinesArray = res.map(item => ({
+      //   qty: item.qty ?? 1,
+      //   label: item.med_label,
+      //   value: item.med_name
+      // }));
+      console.log("Medicines Array:", medicinesArray);
       // Run second API one by one
       for (const med of medicinesArray) {
         const data = {
           med_id: med.value,
-          med_quan: 1,
+          med_quan: parseInt(med.qty),
           location: location?.value,
         };
 
@@ -495,7 +550,7 @@ function Createbill() {
               return sum + (isNaN(qty) ? 0 : qty);
             }, 0);
 
-            add_item_list_new_list(total_quantity, 1, med.value, med.label);
+            add_item_list_new_list(total_quantity, parseInt(med.qty), med.value, med.label);
 
           } else {
             if (responseData === 'Zero Quantity') {
@@ -543,7 +598,8 @@ function Createbill() {
         const parsedObj = typeof selectedOption.medicines === 'string' ? JSON.parse(selectedOption.medicines) : selectedOption.medicines;
         medicinesArray = parsedObj.map(m => ({
           label: m.medicine_name,
-          value: m.medicine_code
+          value: m.medicine_code,
+          total_qty: m.total_qty || 1
         }));
       }
 
@@ -551,7 +607,7 @@ function Createbill() {
       for (const med of medicinesArray) {
         const data = {
           med_id: med.value,
-          med_quan: 1,
+          med_quan: med.total_qty,
           location: location?.value,
         };
 
@@ -582,7 +638,7 @@ function Createbill() {
               return sum + (isNaN(qty) ? 0 : qty);
             }, 0);
 
-            add_item_list_new_list(total_quantity, 1, med.value, med.label);
+            add_item_list_new_list(total_quantity, med.total_qty, med.value, med.label);
 
             // setDoctorVisitId([...doctorVisitId, selectedOption.doc_visit_id]);
             setDoctorVisitId(prev => [...prev, selectedOption.doc_visit_id]);
@@ -1177,20 +1233,20 @@ function Createbill() {
     if (sales_withtax) {
       // Keep medicine rate undiscounted
       rate = (rate_new / (100 + GST)) * 100;
-      
+
       const total_rate_before_discount = rate_new * qty;
       discount_amount = distType === '%' ? (total_rate_before_discount * distVal / 100) : distVal;
-      
+
       const discounted_total_rate = total_rate_before_discount - discount_amount;
       tax_value = discounted_total_rate - (discounted_total_rate / (100 + GST) * 100);
       med_value = discounted_total_rate.toFixed(2);
     } else {
       // Keep medicine rate undiscounted
       rate = rate_new;
-      
+
       const total_rate_before_discount = rate * qty;
       discount_amount = distType === '%' ? (total_rate_before_discount * distVal / 100) : distVal;
-      
+
       const discounted_total_base = total_rate_before_discount - discount_amount;
       tax_value = (GST / 100) * discounted_total_base;
       med_value = (discounted_total_base + tax_value).toFixed(2);
@@ -1600,9 +1656,197 @@ function Createbill() {
     searchid, searchtype, salesTaxDetails, phone, customers, med_neg_stock,
     roundOffAmount, totalRate, bankaccount, advanceno, payTypeOptions, mobile, doctorVisitId]);
 
+
+  const handleSaveBillEstimate = useCallback(async (printing) => {
+    const user_id = localStorage.getItem('id') || 28;
+
+    // Safely map itemRows
+    const cleanItemRows = itemRows.map(item => ({
+      ...item,
+      product: typeof item.product === 'string' ? item.product : '',
+    }));
+
+    if (!mobile) {
+      Swal.fire({ icon: 'warning', title: 'Warning', text: 'Please fill in the Mobile No or Patient Id or Visit Id.' });
+      return;
+    }
+
+    // Enhanced validation
+    if (!patientName?.trim()) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'Warning',
+        text: 'Patient Name is required.'
+      });
+      return;
+    }
+
+    if (!visitId) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'Warning',
+        text: 'Visit ID is required.'
+      });
+      return;
+    }
+
+    if (!itemRows.length) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'Warning',
+        text: 'Please add at least one item to the bill.'
+      });
+      return;
+    }
+
+    // Validate payments sum and detail completeness
+    const totalPaid = payments.reduce((sum, p) => sum + parseFloat(p.amount || 0), 0);
+    if (Math.abs(totalPaid - totalRate) > 0.01) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'Amount Mismatch',
+        text: `Total payment (₹${totalPaid.toFixed(2)}) must equal Total Bill Amount (₹${(parseFloat(totalRate) || 0).toFixed(2)}).`
+      });
+      return;
+    }
+
+    // Validate BANK/CHEQUE completeness
+    for (let i = 0; i < payments.length; i++) {
+      const p = payments[i];
+      if (p.payType?.value === "BANK") {
+        if (!p.bankRefNumber || !p.bankLocation) {
+          Swal.fire({ icon: 'warning', title: 'Warning', text: `Please fill in all bank details for payment row ${i + 1}.` });
+          return;
+        }
+      } else if (p.payType?.value === "CHEQUE") {
+        if (!p.chequeNo || !p.chequeDate || !p.bankName) {
+          Swal.fire({ icon: 'warning', title: 'Warning', text: `Please fill in all cheque details for payment row ${i + 1}.` });
+          return;
+        }
+      }
+    }
+
+    const cleanPayments = payments.map(p => ({
+      payType: p.payType,
+      amount: parseFloat(p.amount) || 0,
+      bankRefNumber: p.bankRefNumber || '',
+      bankLocation: p.bankLocation,
+      chequeNo: p.chequeNo || '',
+      chequeDate: p.chequeDate || '',
+      bankName: p.bankName || ''
+    }));
+
+    const bankPay = payments.find(p => p.payType?.value === 'BANK');
+    const chequePay = payments.find(p => p.payType?.value === 'CHEQUE');
+
+    // Collect all required data with null checks
+    const billData = {
+      patientName: patientName || '',
+      visitId: visitId || '',
+      billTo: billTo || '',
+      itemRows: cleanItemRows,
+      roundOff: roundOff || 0,
+      payAmout: totalRate || 0,
+      payType: payments[0]?.payType || null,
+      location: location || '',
+      doctor: doctor || '',
+      paymentType: payments[0]?.payType?.value || '',
+      bankRefNumber: bankPay?.bankRefNumber || '',
+      bankLocation: bankPay?.bankLocation || null,
+      chequeNo: chequePay?.chequeNo || '',
+      chequeDate: chequePay?.chequeDate || '',
+      bankName: chequePay?.bankName || '',
+      value1: value1 || '',
+      searchid: searchid || '',
+      searchtype: searchtype || '',
+      salesTaxDetails: salesTaxDetails || {},
+      phone: phone || '',
+      customers: customers || '',
+      med_neg_stock: med_neg_stock || '',
+      roundOffAmount: roundOffAmount || 0,
+      totalRate: totalRate || 0,
+      discountAmount: totalDiscountAmount || 0,
+      beforeDiscountTotal: totalBeforeDiscount || 0,
+      bankaccount: bankaccount || '',
+      advanceno: advanceno || '',
+      user_id: user_id || '',
+      printing: printing || 'no',
+      doctorVisitId: doctorVisitId || '',
+      payments: cleanPayments
+    };
+
+    setDisablebutton(true);
+    try {
+      const response = await axios.post(BASE_URL + '/pharmacy/save_bill_estimation', billData);
+      if (response.data.status === 'success') {
+        const successMessage = `The bill has been saved successfully. ${response.data.invoice_no || ''}`;
+
+        Swal.fire({
+          icon: 'success',
+          title: 'Bill Saved',
+          text: successMessage
+        });
+
+        // Reset form state
+        setMobile('');
+        setPatientName('');
+        setVisitId('');
+        setItemRows([]);
+        setPayAmout(0);
+        setTotalRate(0);
+        setPayType(null);
+        setMedicines(null);
+        setQuantity('');
+        setPatientAge('');
+        setChequeNo('');
+        setChequeDate('');
+        setBankName('');
+        setBankRefNumber('');
+        setBankLocation('');
+        setPayments([{
+          id: Date.now(),
+          payType: payTypeOptions[0] || null,
+          amount: '',
+          bankRefNumber: '',
+          bankLocation: null,
+          chequeNo: '',
+          chequeDate: '',
+          bankName: '',
+          isAutoVal: true
+        }]);
+
+        if (response.data.print === '1') {
+          window.open(response.data.print_url, '_blank');
+        }
+      } else {
+        Swal.fire({
+          icon: 'error',
+          title: 'Error',
+          text: response.data.message || 'Failed to save bill.'
+        });
+      }
+    } catch (error) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Error',
+        text: error.response?.data?.message || error.message || 'Failed to save bill.'
+      });
+    } finally {
+      setDisablebutton(false);
+    }
+  }, [itemRows, payments, patientName, visitId, billTo, roundOff, location, doctor, value1,
+    searchid, searchtype, salesTaxDetails, phone, customers, med_neg_stock,
+    roundOffAmount, totalRate, bankaccount, advanceno, payTypeOptions, mobile, doctorVisitId]);
+
+
+
   const handleSaveAndPrint = useCallback(async () => {
     await handleSaveBill('yes');
   }, [handleSaveBill]);
+
+  const handleEstimationBill = useCallback(async () => {
+    await handleSaveBillEstimate('no');
+  }, [handleSaveBillEstimate]);
 
   // Keyboard event handler
   useEffect(() => {
@@ -1661,6 +1905,11 @@ function Createbill() {
     <>
       <div style={{ float: 'right', marginRight: '20px', marginTop: '1px' }}>
         <div className="d-flex align-items-center justify-content-center">
+          {
+            estimationBillsButton && (
+              <Button color="pink" variant="solid" onClick={() => setEstimationBillsModal(true)} style={{ marginRight: '10px' }}><span style={{ fontSize: '10px', fontWeight: 500 }} >Estimation Bills</span></Button>
+            )
+          }
           {
             prescriptionButton && (
               <Button color="pink" variant="solid" onClick={() => setPrescriptionModal(true)} style={{ marginRight: '10px' }}><span style={{ fontSize: '10px', fontWeight: 500 }} >Doctor's Prescription</span></Button>
@@ -2151,32 +2400,38 @@ function Createbill() {
           ))}
         </div>
 
-        <Row gutter={[20, 18]} className="mt-2" align="middle">
-          <Col xs={24} sm={12} md={8} lg={4} xl={2}>
-            <Button
-              shape="round"
-              style={{ background: 'rgb(7 0 138)', color: 'aliceblue' }}
-              icon={<CiSaveDown1 />}
-              size="middle"
-              disabled={disablebutton}
-              onClick={() => handleSaveBill('no')}
-            >
-              Save Bill
-            </Button>
-          </Col>
-          <Col xs={24} sm={12} md={8} lg={4} xl={2}>
-            <Button
-              shape="round"
-              style={{ background: 'rgb(7 0 138)', color: 'aliceblue' }}
-              icon={<MdPrint />}
-              size="middle"
-              disabled={disablebutton}
-              onClick={handleSaveAndPrint}
-            >
-              Save and Print
-            </Button>
-          </Col>
-        </Row>
+        <Flex gap={12} className="mt-2" wrap="wrap">
+          <Button
+            shape="round"
+            style={{ background: 'rgb(7 0 138)', color: 'aliceblue' }}
+            icon={<CiSaveDown1 />}
+            size="middle"
+            disabled={disablebutton}
+            onClick={() => handleSaveBill('no')}
+          >
+            Save Bill
+          </Button>
+          <Button
+            shape="round"
+            style={{ background: 'rgb(7 0 138)', color: 'aliceblue' }}
+            icon={<MdPrint />}
+            size="middle"
+            disabled={disablebutton}
+            onClick={handleSaveAndPrint}
+          >
+            Save and Print
+          </Button>
+          <Button
+            shape="round"
+            style={{ background: 'rgb(7 0 138)', color: 'aliceblue' }}
+            icon={<VscSaveAll />}
+            size="middle"
+            disabled={disablebutton}
+            onClick={handleEstimationBill}
+          >
+            Estimation Bill
+          </Button>
+        </Flex>
       </footer>
 
       {/* ----------- expired medicines --------------- */}
@@ -2271,8 +2526,8 @@ function Createbill() {
                     <td>
                       <div className="">
 
-                        <Button type="primary" onClick={() => handleInvoiceMedicines(item.invoice_no)}>Add</Button>
-                        <Button color="purple" variant="solid" onClick={() => handleViewBill(item.id)}>View</Button>
+                        <Button type="primary" onClick={() => handleInvoiceMedicines(item.invoice_no, 1)}>Add</Button>
+                        <Button color="purple" variant="solid" onClick={() => handleViewBill(item.id, 1)}>View</Button>
                       </div>
                     </td>
                   </tr>
@@ -2285,6 +2540,60 @@ function Createbill() {
         </Modal.Body>
         <Modal.Footer>
           <Button variant="secondary" onClick={() => setListModel(false)}>
+            Close
+          </Button>
+        </Modal.Footer>
+      </Modal>
+
+
+      {/* <---------------- Estimation Bills --------------- */}
+      <Modal show={estimationBillsModal} onHide={() => setEstimationBillsModal(false)} size="xl" centered>
+        <Modal.Header closeButton>
+          <Modal.Title className="fw-bold text-danger">🧾 Estimation Bills List</Modal.Title>
+        </Modal.Header>
+        <Modal.Body style={{ maxHeight: '70vh', overflowY: 'auto' }}>
+          {loading ? (
+            <div className="text-center py-4">
+              <Spinner animation="border" variant="danger" />
+            </div>
+          ) : estimationBillsData.length > 0 ? (
+            <Table bordered hover responsive className="align-middle text-center">
+              <thead className="table-dark">
+                <tr>
+                  <th>#</th>
+                  <th>Invoice No</th>
+                  <th>Amount</th>
+                  <th>Invoice Date</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {estimationBillsData.map((item, index) => (
+                  <tr
+                    key={index}
+                  // className={isExpired(item.med_expire_date) ? 'table-danger' : ''}
+                  >
+                    <td>{index + 1}</td>
+                    <td className="text-start">{item.invoice_no}</td>
+                    <td>{item.total_cost}</td>
+                    <td>{item.invoice_date}</td>
+                    <td>
+                      <div className="">
+
+                        <Button type="primary" onClick={() => handleInvoiceMedicines(item.invoice_no, 2)}>Add</Button>
+                        <Button color="purple" variant="solid" onClick={() => handleViewEstimationBill(item.id, 2)}>View</Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          ) : (
+            <div className="text-center text-muted">No Bills List.</div>
+          )}
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="secondary" onClick={() => setEstimationBillsModal(false)}>
             Close
           </Button>
         </Modal.Footer>
@@ -2362,6 +2671,7 @@ function Createbill() {
                     <th>Dosage</th>
                     <th>Frequency</th>
                     <th>Duration</th>
+                    <th>Qty</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2372,6 +2682,7 @@ function Createbill() {
                       <td>{med.dosage || "N/A"}</td>
                       <td>{med.frequency || "N/A"}</td>
                       <td>{med.duration || "N/A"}</td>
+                      <td>{med.total_qty || "N/A"}</td>
                     </tr>
                   ))}
                 </tbody>

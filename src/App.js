@@ -46,6 +46,7 @@ import DoctorPrescriptionEntry from './component/doctor/doctor_prescription_entr
 import DoctorVisitReport from './component/doctor/doctor_visit_report';
 import DoctorPatientAttendanceReport from './component/doctor/doctor_patient_attendance_report';
 
+import PatientEntry from './component/doctor/PatientEntry';
 
 // purchase vision ai upload   //   ---- 12-12-2025 
 import PurchaseVisionAnalysis from './component/purchase/purchase_ai_upload';
@@ -112,9 +113,13 @@ function App() {
         <Route path="/Doctor/visit_report" element={<DoctorVisitReport />} />
         <Route path="/Doctor/attendance_report" element={<DoctorPatientAttendanceReport />} />
 
+        {/* ----- 13-06-2026 ----- */}
+        <Route path="/Doctor/PatientEntry" element={<PatientEntry />} />
+
         {/* ----- 08-01-2026 ----- */}
         <Route path="/Purchase/vision_analysis" element={<PurchaseVisionAnalysis />} />
         <Route path="/Purchase/purchaser_entry" element={<PharmacyEntryForm />} />
+
 
 
 

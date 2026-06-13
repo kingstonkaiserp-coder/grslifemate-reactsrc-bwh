@@ -1,7 +1,11 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 import { Modal, Container, Row, Col, Table, Button } from "react-bootstrap";
-import { BASE_URL } from "../../App";
+import { BASE_URL, PUBLIC_URL } from "../../App";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
+import bishopLogo from "../../images/bishop_logo.png";
+import doctorLogo from "../../images/doctor.png";
 
 const PharmacyBillModal = ({ show, onHide, data, handleInvoiceMedicines }) => {
 
@@ -22,8 +26,15 @@ const PharmacyBillModal = ({ show, onHide, data, handleInvoiceMedicines }) => {
 
   useEffect(() => {
     if (data?.invoice_no && show) {
-      fetchBillData(data.invoice_no);
+      if (data.type == 1) {
+        fetchBillData(data.invoice_no);
+      } else {
+        fetchEstimationBillData(data.invoice_no);
+      }
     }
+
+    console.log("Data:", data);
+
   }, [data, show]);
 
   const fetchBillData = async (invoice_no) => {
@@ -39,6 +50,197 @@ const PharmacyBillModal = ({ show, onHide, data, handleInvoiceMedicines }) => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const fetchEstimationBillData = async (invoice_no) => {
+    try {
+      setLoading(true);
+      const response = await axios.post(BASE_URL + '/invoice_estimation_only_view', {
+        invoice_no,
+      });
+      console.log("Estimation Bill Data:", response.data);
+      setBillDetails(response.data);
+    } catch (error) {
+      console.error("Error fetching bill data:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handlePrint = () => {
+    if (!billDetails) return;
+
+    const doc = new jsPDF();
+    const cust = billDetails.cust?.[0] || {};
+    const order = billDetails.order || {};
+    const details = billDetails.details || [];
+    const totalTax = billDetails.total_tax || [];
+    const paymentMode = billDetails.payment_mode || [];
+
+    // Left Logo (BWMH circle logo)
+    const bishopImg = document.getElementById("pdf-bishop-logo") || bishopLogo;
+    try {
+      doc.addImage(bishopImg, "PNG", 18, 11, 14, 14);
+    } catch (e) {
+      console.error("Error adding bishop logo:", e);
+    }
+
+    // Right Logo (Caduceus medical logo)
+    const doctorImg = document.getElementById("pdf-doctor-logo") || doctorLogo;
+    try {
+      doc.addImage(doctorImg, "PNG", 178, 11, 14, 14);
+    } catch (e) {
+      console.error("Error adding doctor logo:", e);
+    }
+
+    // Title / Header
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(15);
+    doc.text("BISHOP WALSH MEMORIAL HOSPITAL", 105, 17, { align: "center" });
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.text("Thadagam, Coimbatore - 641108   Phone: 0422-2967607", 105, 22, { align: "center" });
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11);
+    doc.text("PHARMACY", 105, 28, { align: "center" });
+
+    doc.setLineWidth(0.5);
+    doc.line(10, 33, 200, 33);
+
+    // GSTIN & DL No
+    doc.setFontSize(10);
+    doc.setFont("helvetica", "bold");
+    doc.text("GSTIN: unregistered", 10, 39);
+    doc.text("DL No: TN/CBN/21/02715", 140, 39);
+
+    doc.setLineWidth(0.2);
+    doc.line(10, 43, 200, 43);
+
+    // Patient & Bill Info Box
+    doc.setFont("helvetica", "bold");
+    doc.text(`Patient:`, 10, 49);
+    doc.setFont("helvetica", "normal");
+    doc.text(`${cust.name || ""}`, 30, 49);
+
+    doc.setFont("helvetica", "bold");
+    doc.text(`Bill No:`, 10, 55);
+    doc.setFont("helvetica", "normal");
+    doc.text(`${cust.invoice_no || ""}`, 30, 55);
+
+    doc.setFont("helvetica", "bold");
+    doc.text(`Patient No:`, 10, 61);
+    doc.setFont("helvetica", "normal");
+    doc.text(`${cust.customer_id || ""}`, 30, 61);
+
+    doc.setFont("helvetica", "bold");
+    doc.text(`Doctor:`, 110, 49);
+    doc.setFont("helvetica", "normal");
+    doc.text(`${cust.doctor_name || ""}`, 130, 49);
+
+    doc.setFont("helvetica", "bold");
+    doc.text(`Date:`, 110, 55);
+    doc.setFont("helvetica", "normal");
+    doc.text(`${cust.created_at || ""}`, 130, 55);
+
+    doc.setFont("helvetica", "bold");
+    doc.text(`Visit ID:`, 110, 61);
+    doc.setFont("helvetica", "normal");
+    doc.text(`${cust.patient_visit_id || ""}`, 130, 61);
+
+    doc.line(10, 65, 200, 65);
+
+    // Table of details
+    const tableHeaders = [["#", "Particulars", "Mft", "Qty", "Batch", "Expiry", "Rate", "Amount"]];
+    const tableBody = details.map((item, index) => [
+      index + 1,
+      item.name || "",
+      item.mft || "-",
+      item.quantity || "0",
+      item.batch_details || "-",
+      item.expiry || "-",
+      parseFloat(item.medicine_rate || 0).toFixed(2),
+      parseFloat(item.total_cost || 0).toFixed(2),
+    ]);
+
+    // Add totals to table body
+    tableBody.push([
+      { content: "Total", colSpan: 7, styles: { halign: "right", fontStyle: "bold" } },
+      { content: parseFloat(order.total_cost || 0).toFixed(2), styles: { fontStyle: "bold" } }
+    ]);
+    tableBody.push([
+      { content: "Round Off", colSpan: 7, styles: { halign: "right" } },
+      { content: parseFloat(order.roundoff || 0).toFixed(2) }
+    ]);
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(18);
+    doc.text("Internal Billing Reference", 105, 73, { align: "center" });
+
+    let yPos = 78;
+    autoTable(doc, {
+      startY: yPos,
+      head: tableHeaders,
+      body: tableBody,
+      theme: "grid",
+      headStyles: { fillColor: [176, 28, 1], textColor: [255, 255, 255] },
+      columnStyles: {
+        0: { cellWidth: 10 },
+        1: { cellWidth: "auto" },
+        2: { cellWidth: 20 },
+        3: { cellWidth: 15, halign: "center" },
+        4: { cellWidth: 25 },
+        5: { cellWidth: 20 },
+        6: { cellWidth: 20, halign: "right" },
+        7: { cellWidth: 20, halign: "right" }
+      },
+      margin: { left: 10, right: 10 },
+      styles: { fontSize: 9 }
+    });
+
+    yPos = doc.lastAutoTable.finalY + 10;
+
+    // Check page overflow
+    const checkPageBreak = (currentYPos, addAmount = 0) => {
+      if (currentYPos + addAmount > 280) {
+        doc.addPage();
+        return 20;
+      }
+      return currentYPos;
+    };
+
+    // Payment Mode Info
+    yPos = checkPageBreak(yPos, 15);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(10);
+    doc.text("Payment Info:", 10, yPos);
+    yPos += 5;
+    doc.setFont("helvetica", "normal");
+    paymentMode.forEach(p => {
+      yPos = checkPageBreak(yPos, 5);
+      doc.text(`${p.payment_type} : ${parseFloat(p.amount).toFixed(2)} RS`, 10, yPos);
+      yPos += 5;
+    });
+
+    yPos += 5;
+
+    // Tax Info
+    yPos = checkPageBreak(yPos, 15);
+    doc.setFont("helvetica", "bold");
+    doc.text("Tax Info:", 10, yPos);
+    yPos += 5;
+    doc.setFont("helvetica", "normal");
+    totalTax.forEach(tax => {
+      yPos = checkPageBreak(yPos, 5);
+      const text = `GST @ ${tax.tax1}% : ${parseFloat(tax.t).toFixed(2)} RS  |  CGST @ ${(tax.tax1 / 2).toFixed(2)}% : ${(parseFloat(tax.t) / 2).toFixed(2)} RS  |  SGST @ ${(tax.tax1 / 2).toFixed(2)}% : ${(parseFloat(tax.t) / 2).toFixed(2)} RS`;
+      doc.text(text, 10, yPos);
+      yPos += 5;
+    });
+
+    // Save/Download PDF
+    const filename = `Pharmacy_Bill_${cust.invoice_no || "Details"}.pdf`;
+    doc.save(filename);
   };
 
 
@@ -81,11 +283,22 @@ const PharmacyBillModal = ({ show, onHide, data, handleInvoiceMedicines }) => {
         <Modal.Body>
           <Container style={{ fontFamily: "Arial, sans-serif", fontSize: "13px" }}>
             {/* Header */}
-            <Row className="text-center mb-2">
-              <Col>
-                <h5 style={{ fontWeight: "bold" }}>Bishop Walsh Memorial Hospital PHARMACY</h5>
-                <div>Thanneerpandal, Thadagam, Coimbatore -641108</div>
-                <div>PH No: 0422-2967607 | walshhospital@gmail.com</div>
+            <Row className="align-items-center mb-2">
+              <Col xs={2} className="text-start">
+                <img id="pdf-bishop-logo" src={bishopLogo} alt="Bishop Walsh Logo" style={{ width: "65px", height: "65px", objectFit: "contain" }} />
+              </Col>
+              <Col xs={8} className="text-center">
+                <h4 style={{ fontWeight: "bold", margin: 0, textTransform: "uppercase", fontSize: "20px" }}>Bishop Walsh Memorial Hospital</h4>
+                <div style={{ fontSize: "12px", marginTop: "2px", fontWeight: "normal" }}>
+                  Thanneerpandal, Thadagam, Coimbatore - 641108
+                </div>
+                <div style={{ fontSize: "12px", fontWeight: "normal" }}>
+                  PH No: 0422-2967607 | walshhospital@gmail.com
+                </div>
+                <h5 style={{ fontWeight: "bold", margin: "4px 0 0 0", fontSize: "15px", letterSpacing: "1px" }}>PHARMACY</h5>
+              </Col>
+              <Col xs={2} className="text-end">
+                <img id="pdf-doctor-logo" src={doctorLogo} alt="Doctor Logo" style={{ width: "65px", height: "65px", objectFit: "contain" }} />
               </Col>
             </Row>
 
@@ -148,7 +361,8 @@ const PharmacyBillModal = ({ show, onHide, data, handleInvoiceMedicines }) => {
 
 
             {/* Table */}
-            <Table bordered size="sm" className="mt-3">
+            <div className="mt-3 fw-bold text-secondary text-center" style={{ fontSize: "18px" }}>Internal Billing Reference</div>
+            <Table bordered size="sm" className="mt-1">
               <thead>
                 <tr className="text-center">
                   <th>#</th>
@@ -212,8 +426,9 @@ const PharmacyBillModal = ({ show, onHide, data, handleInvoiceMedicines }) => {
 
         <Modal.Footer>
           <Button variant="secondary" onClick={onHide}>Close</Button>
+          <Button variant="success" onClick={handlePrint} disabled={!billDetails}>Print</Button>
           {/* <Button variant="primary" onClick={handleInvoiceMedicines(billDetails?.cust?.[0]?.invoice_no)}>Add</Button> */}
-          <Button variant="primary" onClick={() => handleInvoiceMedicines(billDetails?.cust?.[0]?.invoice_no)}>Add</Button>
+          <Button variant="primary" onClick={() => handleInvoiceMedicines(billDetails?.cust?.[0]?.invoice_no, billDetails?.type)}>Add</Button>
         </Modal.Footer>
       </Modal>
     </>

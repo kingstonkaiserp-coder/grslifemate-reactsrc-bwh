@@ -13,6 +13,7 @@ import {
     Modal,
     Table as AntTable,
     Tag,
+    Tabs,
 } from "antd";
 import axios from "axios";
 import moment from "moment";
@@ -35,6 +36,7 @@ import PharmacyBillModal from "../Pharmacy/bills_view";
 const { TextArea } = Input;
 const { Option } = Select;
 
+// Frequency and duration helpers
 const parseFrequency = (freqStr) => {
     const result = { morning: "", afternoon: "", evening: "", night: "", food: "After Food" };
     if (!freqStr) return result;
@@ -50,9 +52,7 @@ const parseFrequency = (freqStr) => {
         result.food = "After Food";
     }
 
-    // Clean up spaces around hyphens/slashes
     let standardized = cleanedStr.replace(/\s*([-+/])\s*/g, "$1");
-    // Replace remaining spaces or slashes with hyphens
     standardized = standardized.replace(/\//g, "-").replace(/ +/g, "-");
 
     const parts = standardized.split("-");
@@ -74,8 +74,6 @@ const parseFrequency = (freqStr) => {
 
 const serializeFrequency = (morning, afternoon, evening, night, food) => {
     if (!morning && !afternoon && !evening && !night && !food) return "";
-
-    // Always output 4 parts (M-A-E-N) so that evening is never lost or compressed
     const freqParts = [morning || "0", afternoon || "0", evening || "0", night || "0"];
     const freqBase = freqParts.join("-");
     if (food && food !== "N/A" && food !== "") {
@@ -121,6 +119,134 @@ const serializeDuration = (value, unit) => {
     return `${value} ${unit}`;
 };
 
+const calculateTotalQty = (frequency, duration) => {
+    const freqObj = parseFrequency(frequency);
+    const durObj = parseDuration(duration);
+
+    const morning = parseFloat(freqObj.morning) || 0;
+    const afternoon = parseFloat(freqObj.afternoon) || 0;
+    const evening = parseFloat(freqObj.evening) || 0;
+    const night = parseFloat(freqObj.night) || 0;
+
+    let dailyDose = morning + afternoon + evening + night;
+    if (dailyDose === 0 && frequency && frequency.trim() !== "") {
+        const match = frequency.match(/(\d+(?:\.\d+)?)/);
+        if (match) {
+            dailyDose = parseFloat(match[1]) || 1;
+        } else {
+            dailyDose = 1;
+        }
+    }
+
+    const durValue = parseFloat(durObj.value) || 0;
+
+    let days = durValue;
+    if (durObj.unit === "Weeks") {
+        days = durValue * 7;
+    } else if (durObj.unit === "Months") {
+        days = durValue * 30;
+    }
+
+    const qty = Math.ceil(dailyDose * days);
+    return qty > 0 ? qty : 0;
+};
+
+// Colors matching PatientEntry cards
+const COLORS = {
+    visit: "#00838F",
+    vitals: "#0D6E8A",
+    allergies: "#C62828",
+    history: "#4527A0",
+    medications: "#2E7D32",
+    social: "#4E342E",
+    clinical: "#5C6BC0",
+    systemic: "#00897B",
+    assessment: "#E65100",
+    plan: "#6A1B9A",
+};
+
+// Custom SectionCard component to force background headers and show icons
+const SectionCard = ({ title, color, icon, children, extra }) => {
+    return (
+        <div style={{
+            background: "#FFFFFF",
+            borderRadius: "14px",
+            boxShadow: "0 1px 4px rgba(0,0,0,0.07), 0 4px 16px rgba(0,0,0,0.04)",
+            marginBottom: "24px",
+            overflow: "hidden",
+            border: "1px solid #e8e8e8"
+        }}>
+            <div style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                padding: "14px 22px",
+                background: color,
+                borderLeft: "5px solid rgba(0,0,0,0.15)",
+                borderBottom: "1px solid #e8e8e8"
+            }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                    {icon && <span style={{ fontSize: "18px" }}>{icon}</span>}
+                    <h4 style={{
+                        margin: 0,
+                        fontSize: "15px",
+                        fontWeight: "700",
+                        letterSpacing: "0.04em",
+                        color: "#FFFFFF",
+                        fontFamily: "'DM Sans', sans-serif",
+                        textTransform: "uppercase"
+                    }}>{title}</h4>
+                </div>
+                {extra && <div style={{ color: "#FFFFFF" }}>{extra}</div>}
+            </div>
+            <div style={{ padding: "22px" }}>
+                {children}
+            </div>
+        </div>
+    );
+};
+
+// Get BMI Badge component matching PatientEntry
+const getBMIBadge = (bmi) => {
+    if (!bmi || isNaN(bmi)) return null;
+    const v = parseFloat(bmi);
+    let label = "";
+    let color = "";
+    let bg = "";
+    if (v < 18.5) {
+        label = "Underweight";
+        color = "#1565C0";
+        bg = "#E3F2FD";
+    } else if (v < 25) {
+        label = "Normal";
+        color = "#2E7D32";
+        bg = "#E8F5E9";
+    } else if (v < 30) {
+        label = "Overweight";
+        color = "#E65100";
+        bg = "#FFF3E0";
+    } else {
+        label = "Obese";
+        color = "#B71C1C";
+        bg = "#FFEBEE";
+    }
+    return (
+        <span style={{
+            display: "inline-block",
+            marginLeft: "10px",
+            padding: "2px 10px",
+            borderRadius: "20px",
+            fontSize: "12px",
+            fontWeight: "700",
+            color: color,
+            background: bg,
+            fontFamily: "Inter, sans-serif"
+        }}>
+            {label}
+        </span>
+    );
+};
+
 const DoctorPrescriptionEntry = () => {
     const navigate = useNavigate();
     const { patient_id, visit_id } = useParams();
@@ -128,44 +254,41 @@ const DoctorPrescriptionEntry = () => {
 
     const [loading, setLoading] = useState(false);
     const [patientInfo, setPatientInfo] = useState(null);
+    const [activeTabKey, setActiveTabKey] = useState("1");
+
+    // Dynamic Medicines and Lab Tests States
     const [medicines, setMedicines] = useState([
         { medicine_code: "", medicine_name: "", dosage: "", frequency: "", duration: "" },
     ]);
     const [medicineOptions, setMedicineOptions] = useState([]);
     const [labTests, setLabTests] = useState([]);
     const [selectedLabTests, setSelectedLabTests] = useState([]);
-    const [historyModal, setHistoryModal] = useState(false);
-    const [previousVisits, setPreviousVisits] = useState([]);
-
-    const [medicinesBills, setMedicinesBills] = useState([]);
-    const [billsModal, setBillsModal] = useState(false);
-    const [showModal, setShowModal] = useState(false);
-    const [billData, setBillData] = useState(null);
-
-    const [labBills, setLabBills] = useState([]);
-    const [labBillsModal, setLabBillsModal] = useState(false);
-
-    const [xrayList, setXrayList] = useState([]);
-    const [xrayModal, setXrayModal] = useState(false);
-    const [xrayNotes, setXrayNotes] = useState([]);
-    const [xrayNotesModal, setXrayNotesModal] = useState(false);
-    const [xrayLoading, setXrayLoading] = useState(false);
-
     const [focusedInput, setFocusedInput] = useState(null);
 
     const labTestValues = React.useMemo(() => {
         return selectedLabTests.map(test => typeof test === 'string' ? test : (test.test_code || test.id));
     }, [selectedLabTests]);
 
+    // Dynamic Allergies States
+    const [allergies, setAllergies] = useState([]);
+    const [allergyInput, setAllergyInput] = useState("");
+
+    // Modals lists and states
+    const [historyModal, setHistoryModal] = useState(false);
+    const [previousVisits, setPreviousVisits] = useState([]);
+    const [medicinesBills, setMedicinesBills] = useState([]);
+    const [billsModal, setBillsModal] = useState(false);
+    const [showModal, setShowModal] = useState(false);
+    const [billData, setBillData] = useState(null);
+    const [labBills, setLabBills] = useState([]);
+    const [labBillsModal, setLabBillsModal] = useState(false);
+    const [xrayList, setXrayList] = useState([]);
+    const [xrayModal, setXrayModal] = useState(false);
+    const [xrayNotes, setXrayNotes] = useState([]);
+    const [xrayNotesModal, setXrayNotesModal] = useState(false);
+    const [xrayLoading, setXrayLoading] = useState(false);
     const [viewRecordModal, setViewRecordModal] = useState(false);
     const [selectedRecord, setSelectedRecord] = useState(null);
-
-    const handleViewPrescriptionRecord = (record) => {
-        setSelectedRecord(record);
-        setViewRecordModal(true);
-    };
-
-    const handleInvoiceMedicines = () => { };
 
     const doctorId = localStorage.getItem("emp_id");
     const doctorName = localStorage.getItem("name");
@@ -173,6 +296,22 @@ const DoctorPrescriptionEntry = () => {
     const [listeningField, setListeningField] = useState(null);
     const [recognition, setRecognition] = useState(null);
     const activeFieldRef = React.useRef(null);
+
+    // Watch Vitals for BMI
+    const weightVal = Form.useWatch("weight", form);
+    const heightVal = Form.useWatch("height", form);
+
+    useEffect(() => {
+        const w = parseFloat(weightVal);
+        const hCm = parseFloat(heightVal);
+        if (w > 0 && hCm > 0) {
+            const hM = hCm / 100;
+            const calculatedBmi = (w / (hM * hM)).toFixed(1);
+            form.setFieldsValue({ bmi: calculatedBmi });
+        } else {
+            form.setFieldsValue({ bmi: "" });
+        }
+    }, [weightVal, heightVal, form]);
 
     useEffect(() => {
         const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -186,10 +325,7 @@ const DoctorPrescriptionEntry = () => {
         rec.interimResults = false;
         rec.lang = "en-US";
 
-        rec.onstart = () => {
-            console.log("Speech recognition started");
-        };
-
+        rec.onstart = () => console.log("Speech recognition started");
         rec.onerror = (event) => {
             console.error("Speech recognition error", event.error);
             if (event.error !== "no-speech") {
@@ -197,17 +333,13 @@ const DoctorPrescriptionEntry = () => {
             }
             setListeningField(null);
         };
-
         rec.onend = () => {
             console.log("Speech recognition ended");
             setListeningField(null);
         };
 
         setRecognition(rec);
-
-        return () => {
-            rec.abort();
-        };
+        return () => rec.abort();
     }, []);
 
     const handleListen = (fieldName) => {
@@ -247,7 +379,7 @@ const DoctorPrescriptionEntry = () => {
         }
     };
 
-    // Fetch patient information
+    // Load Patient Profile & Prescription
     const fetchPatientInfo = async () => {
         try {
             setLoading(true);
@@ -256,13 +388,12 @@ const DoctorPrescriptionEntry = () => {
             );
             setPatientInfo(res.data.patient);
 
-            // Load master data for dropdowns
+            // Load Master Lists
             if (res.data.masterData) {
                 setMedicineOptions(res.data.masterData.allMedicines || []);
                 setLabTests(res.data.masterData.allLabTests || []);
             }
 
-            // If prescription exists, populate form
             if (res.data.prescription) {
                 const prescription = res.data.prescription;
                 form.setFieldsValue({
@@ -278,15 +409,51 @@ const DoctorPrescriptionEntry = () => {
                     next_visit_date: prescription.next_visit_date
                         ? moment(prescription.next_visit_date)
                         : null,
+                    visit_time: prescription.visit_time,
+                    visit_type: prescription.visit_type,
+                    department: prescription.department,
+                    reg_no: prescription.reg_no,
+                    referring_doctor: prescription.referring_doctor,
+                    bp_systolic: prescription.bp_systolic,
+                    bp_diastolic: prescription.bp_diastolic,
+                    spo2: prescription.spo2,
+                    height: prescription.height,
+                    bmi: prescription.bmi,
+                    allergy_notes: prescription.allergy_notes,
+                    pmh: prescription.pmh,
+                    surgical: prescription.surgical,
+                    family: prescription.family,
+                    immunization: prescription.immunization,
+                    menstrual: prescription.menstrual,
+                    otc: prescription.otc,
+                    smoking: prescription.smoking,
+                    smoking_packs: prescription.smoking_packs,
+                    alcohol: prescription.alcohol,
+                    tobacco: prescription.tobacco,
+                    occupation: prescription.occupation,
+                    general_examination: prescription.general_examination,
+                    respiratory: prescription.respiratory,
+                    cvs: prescription.cvs,
+                    cns: prescription.cns,
+                    pa: prescription.pa,
+                    systemic_others: prescription.systemic_others,
+                    casuality_notes: prescription.casuality_notes,
+                    referral: prescription.referral
                 });
 
                 if (prescription.medicines && prescription.medicines.length > 0) {
                     setMedicines(prescription.medicines);
                 }
-
                 if (prescription.lab_tests && prescription.lab_tests.length > 0) {
                     setSelectedLabTests(prescription.lab_tests);
                 }
+                if (Array.isArray(prescription.allergies)) {
+                    setAllergies(prescription.allergies);
+                }
+            } else {
+                form.setFieldsValue({
+                    visit_time: moment().format("HH:mm")
+                });
             }
         } catch (error) {
             message.error("Failed to load patient information");
@@ -296,7 +463,7 @@ const DoctorPrescriptionEntry = () => {
         }
     };
 
-    // Fetch medicine master for autocomplete
+    // Autocomplete Medicine Search
     const searchMedicine = async (searchText) => {
         if (!searchText || searchText.length < 2) {
             setMedicineOptions([]);
@@ -312,7 +479,41 @@ const DoctorPrescriptionEntry = () => {
         }
     };
 
-    // Fetch previous history
+    // Restored Medicine addition functions
+    const addMedicineRow = () => {
+        setMedicines([
+            ...medicines,
+            { medicine_code: "", medicine_name: "", dosage: "", frequency: "", duration: "" },
+        ]);
+    };
+
+    const removeMedicineRow = (index) => {
+        const newMedicines = medicines.filter((_, i) => i !== index);
+        setMedicines(newMedicines);
+    };
+
+    const updateMedicineRow = (index, field, value) => {
+        setMedicines(prevMedicines => {
+            const newMedicines = [...prevMedicines];
+            newMedicines[index] = { ...newMedicines[index], [field]: value };
+            return newMedicines;
+        });
+    };
+
+    // Allergies action helpers
+    const addAllergy = () => {
+        const value = allergyInput.trim();
+        if (value && !allergies.includes(value)) {
+            setAllergies([...allergies, value]);
+        }
+        setAllergyInput("");
+    };
+
+    const removeAllergy = (tag) => {
+        setAllergies(allergies.filter((t) => t !== tag));
+    };
+
+    // History and Lists Loading
     const fetchPreviousHistory = async () => {
         try {
             setLoading(true);
@@ -328,68 +529,56 @@ const DoctorPrescriptionEntry = () => {
         }
     };
 
-
     const fetchMedicinesBills = async () => {
         try {
             setLoading(true);
             const res = await axios.post(
                 `${NODE_BASE_URL}/pharmacy/getCustomerBillsList/getCustomerBillsList`,
-                {
-                    patient_id: patient_id,
-                }
+                { patient_id }
             );
             setMedicinesBills(res.data.bills_list || res.data.history || []);
-            setHistoryModal(true);
         } catch (error) {
-            message.error("Failed to load patient history");
+            console.error(error);
         } finally {
             setLoading(false);
         }
-    }
+    };
 
     const labBillList = async () => {
         try {
             setLoading(true);
             const res = await axios.post(
                 `${NODE_BASE_URL}/doctor/lab_test_report`,
-                {
-                    patient_id: patient_id,
-                }
+                { patient_id }
             );
-            setLabBills(res.data.lab_test_report);
-            // setLabBillsModal(true);
+            setLabBills(res.data.lab_test_report || []);
         } catch (error) {
-            message.error("Failed to load patient history");
+            console.error(error);
         } finally {
             setLoading(false);
         }
-    }
+    };
 
     const handleLastLabReportClick = async () => {
         try {
             setLoading(true);
             const res = await axios.post(
                 `${NODE_BASE_URL}/doctor/lab_test_report`,
-                { patient_id: patient_id }
+                { patient_id }
             );
             const list = res.data.lab_test_report || [];
             if (list.length > 0) {
                 const sorted = [...list].sort((a, b) => {
                     const numA = parseInt(a.lab_report_id?.toString().replace(/\D/g, "")) || 0;
                     const numB = parseInt(b.lab_report_id?.toString().replace(/\D/g, "")) || 0;
-                    if (numA !== numB) {
-                        return numB - numA;
-                    }
-                    return b.lab_report_id?.toString().localeCompare(a.lab_report_id?.toString() || "") || 0;
+                    return numB - numA;
                 });
-                const latest = sorted[0];
-                window.open(`${PUBLIC_URL}/total_lab_print/${latest.lab_report_id}`, '_blank');
+                window.open(`${PUBLIC_URL}/total_lab_print/${sorted[0].lab_report_id}`, '_blank');
             } else {
                 message.warning("No lab test reports found for this patient");
             }
         } catch (error) {
             message.error("Failed to load lab reports");
-            console.error(error);
         } finally {
             setLoading(false);
         }
@@ -400,26 +589,17 @@ const DoctorPrescriptionEntry = () => {
             setLoading(true);
             const res = await axios.post(
                 `${NODE_BASE_URL}/pharmacy/getCustomerBillsList/getCustomerBillsList`,
-                { patient_id: patient_id }
+                { patient_id }
             );
             const list = res.data.bills_list || res.data.history || [];
             if (list.length > 0) {
-                const sorted = [...list].sort((a, b) => {
-                    const numA = parseInt(a.id?.toString().replace(/\D/g, "")) || 0;
-                    const numB = parseInt(b.id?.toString().replace(/\D/g, "")) || 0;
-                    if (numA !== numB) {
-                        return numB - numA;
-                    }
-                    return b.id?.toString().localeCompare(a.id?.toString() || "") || 0;
-                });
-                const latest = sorted[0];
-                handleViewBill(latest.id);
+                const sorted = [...list].sort((a, b) => b.id - a.id);
+                handleViewBill(sorted[0].id);
             } else {
                 message.warning("No medicine bills found for this patient");
             }
         } catch (error) {
             message.error("Failed to load medicine bills");
-            console.error(error);
         } finally {
             setLoading(false);
         }
@@ -435,7 +615,6 @@ const DoctorPrescriptionEntry = () => {
             setXrayModal(true);
         } catch (error) {
             message.error("Failed to load patient xray list");
-            console.error(error);
         } finally {
             setLoading(false);
         }
@@ -452,19 +631,31 @@ const DoctorPrescriptionEntry = () => {
             setXrayNotesModal(true);
         } catch (error) {
             message.error("Failed to load xray notes");
-            console.error(error);
         } finally {
             setXrayLoading(false);
         }
     };
 
-    // Refresh form for new data entry
+    const handleViewBill = (invoice_no, type) => {
+        setBillData({ invoice_no, type });
+        setShowModal(true);
+    };
+
+    const handleViewPrescriptionRecord = (record) => {
+        setSelectedRecord(record);
+        setViewRecordModal(true);
+    };
+
     const handleRefreshForm = () => {
         form.resetFields();
         setMedicines([
             { medicine_code: "", medicine_name: "", dosage: "", frequency: "", duration: "" },
         ]);
         setSelectedLabTests([]);
+        setAllergies([]);
+        form.setFieldsValue({
+            visit_time: moment().format("HH:mm")
+        });
         message.success("Form cleared for new entry");
     };
 
@@ -472,34 +663,11 @@ const DoctorPrescriptionEntry = () => {
         fetchPatientInfo();
     }, [patient_id, visit_id]);
 
-    // Add medicine row
-    const addMedicineRow = () => {
-        setMedicines([
-            ...medicines,
-            { medicine_code: "", medicine_name: "", dosage: "", frequency: "", duration: "" },
-        ]);
-    };
-
-    // Remove medicine row
-    const removeMedicineRow = (index) => {
-        const newMedicines = medicines.filter((_, i) => i !== index);
-        setMedicines(newMedicines);
-    };
-
-    // Update medicine row
-    const updateMedicineRow = (index, field, value) => {
-        setMedicines(prevMedicines => {
-            const newMedicines = [...prevMedicines];
-            newMedicines[index] = { ...newMedicines[index], [field]: value };
-            return newMedicines;
-        });
-    };
-
-    // Keyboard Shortcuts Logic
+    // Keyboard Shortcuts - Refactored to use e.code for absolute layout keybind safety
     useEffect(() => {
         const handleKeyDown = (e) => {
-            // Navigation: Ctrl + Arrow Keys
-            if (e.ctrlKey && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+            // circular input navigation: Ctrl + Arrow keys
+            if (e.ctrlKey && (e.code === "ArrowRight" || e.code === "ArrowLeft")) {
                 const navElements = document.querySelectorAll(".nav-input");
                 const currentElement = document.activeElement;
                 const index = Array.from(navElements).findIndex(el =>
@@ -508,31 +676,23 @@ const DoctorPrescriptionEntry = () => {
 
                 if (index !== -1) {
                     e.preventDefault();
-                    let nextIndex = e.key === "ArrowRight" ? index + 1 : index - 1;
+                    let nextIndex = e.code === "ArrowRight" ? index + 1 : index - 1;
 
-                    // Circular navigation
                     if (nextIndex >= navElements.length) nextIndex = 0;
                     if (nextIndex < 0) nextIndex = navElements.length - 1;
 
                     const nextEl = navElements[nextIndex];
                     if (nextEl) {
-                        // Handle Ant Design components which might have an internal input
                         const input = nextEl.querySelector("input, textarea") || nextEl;
                         input.focus();
                     }
                 }
             }
 
-            // Enter key navigation: focus next input
+            // Enter key navigation
             if (e.key === "Enter") {
                 const currentElement = document.activeElement;
-
-                // Let TextArea behave normally (new line on enter)
-                if (currentElement && currentElement.tagName === "TEXTAREA") {
-                    return;
-                }
-
-                // If user is inside a dropdown/select option list, don't hijack enter
+                if (currentElement && currentElement.tagName === "TEXTAREA") return;
                 if (currentElement && (currentElement.classList.contains("ant-select-selection-search-input") || currentElement.getAttribute("aria-expanded") === "true")) {
                     return;
                 }
@@ -555,58 +715,69 @@ const DoctorPrescriptionEntry = () => {
                 }
             }
 
-            // Action Shortcuts: Alt + Key
+            // Alt Shortcuts using e.code and e.key as fallbacks
             if (e.altKey) {
-                switch (e.key.toLowerCase()) {
-                    case "s": // Save
-                        e.preventDefault();
-                        form.submit();
-                        break;
-                    case "p": // Print
-                        e.preventDefault();
-                        generatePDF();
-                        break;
-                    case "a": // Add Medicine
-                        e.preventDefault();
-                        addMedicineRow();
-                        break;
-                    case "h": // History
-                        e.preventDefault();
-                        fetchPreviousHistory();
-                        fetchMedicinesBills();
-                        labBillList();
-                        break;
-                    case "c": // Clear
-                        e.preventDefault();
-                        handleRefreshForm();
-                        break;
-                    default:
-                        break;
+                const key = e.key ? e.key.toLowerCase() : "";
+                const code = e.code;
+
+                if (code === "Digit1" || key === "1" || key === "&") {
+                    e.preventDefault();
+                    setActiveTabKey("1");
+                } else if (code === "Digit2" || key === "2" || key === "é") {
+                    e.preventDefault();
+                    setActiveTabKey("2");
+                } else if (code === "Digit3" || key === "3" || key === "\"") {
+                    e.preventDefault();
+                    setActiveTabKey("3");
+                } else if (code === "Digit4" || key === "4" || key === "'") {
+                    e.preventDefault();
+                    setActiveTabKey("4");
+                } else if (code === "KeyS" || key === "s") {
+                    e.preventDefault();
+                    form.submit();
+                } else if (code === "KeyP" || key === "p") {
+                    e.preventDefault();
+                    generatePDF(true);
+                } else if (code === "KeyA" || key === "a") {
+                    e.preventDefault();
+                    addMedicineRow();
+                } else if (code === "KeyH" || key === "h") {
+                    e.preventDefault();
+                    fetchPreviousHistory();
+                    fetchMedicinesBills();
+                    labBillList();
+                } else if (code === "KeyC" || key === "c") {
+                    e.preventDefault();
+                    handleRefreshForm();
                 }
             }
 
-            // Function Keys
             if (e.key === "F10") {
                 e.preventDefault();
                 form.submit();
             }
             if (e.key === "F12") {
                 e.preventDefault();
-                generatePDF();
+                generatePDF(true);
             }
         };
 
         window.addEventListener("keydown", handleKeyDown);
         return () => window.removeEventListener("keydown", handleKeyDown);
-    }, [form, medicines, selectedLabTests, patientInfo]);
+    }, [form, patientInfo, allergies, medicines, selectedLabTests, activeTabKey]);
 
-    // Save prescription
+    // Save Action
     const handleSavePrescription = async (values) => {
         try {
             setLoading(true);
 
-            // Validate at least one medicine
-            const validMedicines = medicines.filter((m) => m.medicine_name.trim() !== "");
+            // Validate medicines (Rx)
+            const validMedicines = medicines
+                .filter((m) => m.medicine_name && m.medicine_name.trim() !== "")
+                .map((m) => ({
+                    ...m,
+                    total_qty: calculateTotalQty(m.frequency, m.duration)
+                }));
             if (validMedicines.length === 0) {
                 message.warning("Please add at least one medicine");
                 setLoading(false);
@@ -621,20 +792,55 @@ const DoctorPrescriptionEntry = () => {
                 symptoms: values.symptoms,
                 hopi: values.hopi,
                 diagnosis: values.diagnosis,
-                bp: values.bp,
+                bp: `${values.bp_systolic || ""}/${values.bp_diastolic || ""}`,
                 pulse: values.pulse,
                 temperature: values.temperature,
                 weight: values.weight,
                 medicines: validMedicines,
                 lab_tests: selectedLabTests,
+
+                visit_time: values.visit_time,
+                visit_type: values.visit_type,
+                department: values.department,
+                reg_no: values.reg_no,
+                referring_doctor: values.referring_doctor,
+                bp_systolic: values.bp_systolic,
+                bp_diastolic: values.bp_diastolic,
+                spo2: values.spo2,
+                height: values.height,
+                bmi: values.bmi,
+                allergies: allergies,
+                allergy_notes: values.allergy_notes,
+                pmh: values.pmh,
+                surgical: values.surgical,
+                family: values.family,
+                immunization: values.immunization,
+                menstrual: values.menstrual,
+                current_medications: [], // Removed
+                otc: values.otc,
+                smoking: values.smoking,
+                smoking_packs: values.smoking_packs,
+                alcohol: values.alcohol,
+                tobacco: values.tobacco,
+                occupation: values.occupation,
+                general_examination: values.general_examination,
+                respiratory: values.respiratory,
+                cvs: values.cvs,
+                cns: values.cns,
+                pa: values.pa,
+                systemic_others: values.systemic_others,
+                casuality_notes: values.casuality_notes,
+                new_medicines: "",
+                lab_investigations: "",
                 diet_advice: values.diet_advice,
                 rest_advice: values.rest_advice,
                 next_visit_date: values.next_visit_date
                     ? values.next_visit_date.format("YYYY-MM-DD")
                     : null,
+                referral: values.referral
             };
 
-            const res = await axios.post(
+            await axios.post(
                 `${NODE_BASE_URL}/doctor/save_prescription`,
                 prescriptionData
             );
@@ -642,19 +848,15 @@ const DoctorPrescriptionEntry = () => {
             Swal.fire({
                 icon: "success",
                 title: "Success",
-                text: "Prescription saved successfully!",
+                text: "Prescription and Patient Entry saved successfully!",
             });
-            form.resetFields();
-            setMedicines([
-                { medicine_code: "", medicine_name: "", dosage: "", frequency: "", duration: "" },
-            ]);
-            setSelectedLabTests([]);
+            handleRefreshForm();
             navigate(-1);
         } catch (error) {
             Swal.fire({
                 icon: "error",
                 title: "Error",
-                text: "Failed to save prescription",
+                text: "Failed to save entry",
             });
             console.error(error);
         } finally {
@@ -662,16 +864,22 @@ const DoctorPrescriptionEntry = () => {
         }
     };
 
-    // Generate PDF
+    // PDF Generation
     const generatePDF = async (includeSymptoms = true) => {
         try {
             const values = form.getFieldsValue();
+            try {
+                await form.validateFields();
+            } catch (valError) {
+                console.warn("Form validation failed, but proceeding to generate PDF:", valError);
+            }
 
-            // Validate form
-            await form.validateFields();
-
-            // Validate at least one medicine
-            const validMedicines = medicines.filter((m) => m.medicine_name.trim() !== "");
+            const validMedicines = medicines
+                .filter((m) => m.medicine_name && m.medicine_name.trim() !== "")
+                .map((m) => ({
+                    ...m,
+                    total_qty: calculateTotalQty(m.frequency, m.duration)
+                }));
             if (validMedicines.length === 0) {
                 message.warning("Please add at least one medicine");
                 return;
@@ -679,7 +887,7 @@ const DoctorPrescriptionEntry = () => {
 
             setLoading(true);
 
-            // Save prescription first
+            // Save first
             const prescriptionData = {
                 visit_id,
                 patient_id,
@@ -688,17 +896,52 @@ const DoctorPrescriptionEntry = () => {
                 symptoms: values.symptoms,
                 hopi: values.hopi,
                 diagnosis: values.diagnosis,
-                bp: values.bp,
+                bp: `${values.bp_systolic || ""}/${values.bp_diastolic || ""}`,
                 pulse: values.pulse,
                 temperature: values.temperature,
                 weight: values.weight,
                 medicines: validMedicines,
                 lab_tests: selectedLabTests,
+
+                visit_time: values.visit_time,
+                visit_type: values.visit_type,
+                department: values.department,
+                reg_no: values.reg_no,
+                referring_doctor: values.referring_doctor,
+                bp_systolic: values.bp_systolic,
+                bp_diastolic: values.bp_diastolic,
+                spo2: values.spo2,
+                height: values.height,
+                bmi: values.bmi,
+                allergies: allergies,
+                allergy_notes: values.allergy_notes,
+                pmh: values.pmh,
+                surgical: values.surgical,
+                family: values.family,
+                immunization: values.immunization,
+                menstrual: values.menstrual,
+                current_medications: [],
+                otc: values.otc,
+                smoking: values.smoking,
+                smoking_packs: values.smoking_packs,
+                alcohol: values.alcohol,
+                tobacco: values.tobacco,
+                occupation: values.occupation,
+                general_examination: values.general_examination,
+                respiratory: values.respiratory,
+                cvs: values.cvs,
+                cns: values.cns,
+                pa: values.pa,
+                systemic_others: values.systemic_others,
+                casuality_notes: values.casuality_notes,
+                new_medicines: "",
+                lab_investigations: "",
                 diet_advice: values.diet_advice,
                 rest_advice: values.rest_advice,
                 next_visit_date: values.next_visit_date
                     ? values.next_visit_date.format("YYYY-MM-DD")
                     : null,
+                referral: values.referral
             };
 
             await axios.post(
@@ -706,10 +949,7 @@ const DoctorPrescriptionEntry = () => {
                 prescriptionData
             );
 
-            // Generate PDF after successful save
             const doc = new jsPDF();
-
-            // Header
             doc.setFontSize(18);
             doc.setFont("helvetica", "bold");
             doc.text("Bishop Walsh Memorial Hospital", 105, 15, { align: "center" });
@@ -717,9 +957,7 @@ const DoctorPrescriptionEntry = () => {
             doc.setFontSize(10);
             doc.setFont("helvetica", "normal");
             doc.text("Thanneerpandal, Thadagam, Coimbatore -641108", 105, 22, { align: "center" });
-            doc.text("PH No: 0422-2967607 | walshhospital@gmail.com", 105, 28, {
-                align: "center",
-            });
+            doc.text("PH No: 0422-2967607 | walshhospital@gmail.com", 105, 28, { align: "center" });
 
             doc.setLineWidth(0.5);
             doc.line(10, 32, 200, 32);
@@ -746,38 +984,219 @@ const DoctorPrescriptionEntry = () => {
                 return currentYPos;
             };
 
-            // Clinical Findings
+            // Clinical Findings (Vitals)
             yPos = checkPageBreak(yPos, 20);
             doc.setFont("helvetica", "bold");
-            doc.text("Clinical Findings:", 10, yPos);
+            doc.text("Clinical Findings (Vitals):", 10, yPos);
             yPos += 6;
             doc.setFont("helvetica", "normal");
-            doc.text(`BP: ${values.bp || "N/A"}  |  Pulse: ${values.pulse || "N/A"}  |  Temp: ${values.temperature || "N/A"}  |  Weight: ${values.weight || "N/A"}`, 10, yPos);
-            yPos += 8;
+            doc.text(`BP: ${values.bp_systolic || ""}/${values.bp_diastolic || ""} mmHg | Pulse: ${values.pulse || "N/A"} bpm | SpO2: ${values.spo2 || "N/A"}% | Temp: ${values.temperature || "N/A"} | Weight: ${values.weight || "N/A"} | Height: ${values.height || "N/A"} | BMI: ${values.bmi || "N/A"}`, 10, yPos);
+            yPos += 10;
 
-            // Symptoms
-            yPos = checkPageBreak(yPos, 10);
-            doc.setFont("helvetica", "bold");
-            doc.text("Symptoms:", 10, yPos);
-            yPos += 6;
-            doc.setFont("helvetica", "normal");
-            const symptomsText = doc.splitTextToSize(values.symptoms || "N/A", 180);
-            symptomsText.forEach(line => {
-                yPos = checkPageBreak(yPos, 5);
-                doc.text(line, 10, yPos);
-                yPos += 5;
-            });
-            yPos += 4;
+            // Allergies & Medical History
+            const hasAllergies = allergies && allergies.length > 0;
+            const hasAllergyNotes = values.allergy_notes && values.allergy_notes.trim() !== "";
+            const hasHistory = values.pmh || values.surgical || values.family || values.immunization || values.menstrual;
 
-            // HOPI
-            if (includeSymptoms) {
-                yPos = checkPageBreak(yPos, 10);
+            if (hasAllergies || hasAllergyNotes || hasHistory) {
+                yPos = checkPageBreak(yPos, 15);
                 doc.setFont("helvetica", "bold");
-                doc.text("HOPI:", 10, yPos);
+                doc.text("Allergies & Medical History:", 10, yPos);
                 yPos += 6;
                 doc.setFont("helvetica", "normal");
-                const hopiText = doc.splitTextToSize(values.hopi || "N/A", 180);
-                hopiText.forEach(line => {
+
+                if (hasAllergies) {
+                    yPos = checkPageBreak(yPos, 5);
+                    doc.setFont("helvetica", "bold");
+                    doc.text("Known Allergies: ", 15, yPos);
+                    doc.setFont("helvetica", "normal");
+                    doc.text(allergies.join(", "), 48, yPos);
+                    yPos += 5;
+                }
+                if (hasAllergyNotes) {
+                    const notesLines = doc.splitTextToSize(`Reaction Details: ${values.allergy_notes}`, 175);
+                    notesLines.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (values.pmh) {
+                    const pmhLines = doc.splitTextToSize(`PMH: ${values.pmh}`, 175);
+                    pmhLines.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (values.surgical) {
+                    const surgicalLines = doc.splitTextToSize(`Surgical History: ${values.surgical}`, 175);
+                    surgicalLines.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (values.family) {
+                    const familyLines = doc.splitTextToSize(`Family History: ${values.family}`, 175);
+                    familyLines.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (values.immunization) {
+                    const immLines = doc.splitTextToSize(`Immunization: ${values.immunization}`, 175);
+                    immLines.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (values.menstrual) {
+                    const menLines = doc.splitTextToSize(`Menstrual / Obstetric: ${values.menstrual}`, 175);
+                    menLines.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                yPos += 2;
+            }
+
+            // Social History
+            const hasSocial = values.smoking || values.alcohol || values.tobacco || values.occupation;
+            if (hasSocial) {
+                yPos = checkPageBreak(yPos, 15);
+                doc.setFont("helvetica", "bold");
+                doc.text("Social History:", 10, yPos);
+                yPos += 6;
+                doc.setFont("helvetica", "normal");
+
+                let socialParts = [];
+                if (values.smoking) {
+                    let smokingStr = `Smoking: ${values.smoking}`;
+                    if ((values.smoking === "Current" || values.smoking === "Former") && values.smoking_packs) {
+                        smokingStr += ` (${values.smoking_packs} pack-years)`;
+                    }
+                    socialParts.push(smokingStr);
+                }
+                if (values.alcohol) {
+                    socialParts.push(`Alcohol Use: ${values.alcohol}`);
+                }
+                if (values.tobacco) {
+                    socialParts.push(`Tobacco/Substance: ${values.tobacco}`);
+                }
+
+                if (socialParts.length > 0) {
+                    yPos = checkPageBreak(yPos, 5);
+                    doc.text(socialParts.join(" | "), 15, yPos);
+                    yPos += 5;
+                }
+                if (values.occupation) {
+                    yPos = checkPageBreak(yPos, 5);
+                    doc.text(`Occupation: ${values.occupation}`, 15, yPos);
+                    yPos += 5;
+                }
+                yPos += 2;
+            }
+
+            // Clinical Examination & History
+            if (includeSymptoms && (values.symptoms || values.hopi || values.general_examination)) {
+                yPos = checkPageBreak(yPos, 15);
+                doc.setFont("helvetica", "bold");
+                doc.text("Clinical Examination & History:", 10, yPos);
+                yPos += 6;
+                doc.setFont("helvetica", "normal");
+
+                if (values.symptoms) {
+                    const symptomsText = doc.splitTextToSize(`Symptoms: ${values.symptoms}`, 175);
+                    symptomsText.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (values.hopi) {
+                    const hopiText = doc.splitTextToSize(`HOPI: ${values.hopi}`, 175);
+                    hopiText.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (values.general_examination) {
+                    const genLines = doc.splitTextToSize(`General Examination: ${values.general_examination}`, 175);
+                    genLines.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                yPos += 2;
+            }
+
+            // Systemic Examination
+            const hasSystemic = values.respiratory || values.cvs || values.cns || values.pa || values.systemic_others;
+            if (hasSystemic) {
+                yPos = checkPageBreak(yPos, 15);
+                doc.setFont("helvetica", "bold");
+                doc.text("Systemic Examination:", 10, yPos);
+                yPos += 6;
+                doc.setFont("helvetica", "normal");
+
+                if (values.respiratory) {
+                    const respLines = doc.splitTextToSize(`Respiratory System: ${values.respiratory}`, 175);
+                    respLines.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (values.cvs) {
+                    const cvsLines = doc.splitTextToSize(`Cardiovascular System: ${values.cvs}`, 175);
+                    cvsLines.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (values.cns) {
+                    const cnsLines = doc.splitTextToSize(`Nervous System (CNS): ${values.cns}`, 175);
+                    cnsLines.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (values.pa) {
+                    const paLines = doc.splitTextToSize(`Per Abdomen (P/A): ${values.pa}`, 175);
+                    paLines.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (values.systemic_others) {
+                    const otherSysLines = doc.splitTextToSize(`Other Systemic Exam: ${values.systemic_others}`, 175);
+                    otherSysLines.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                yPos += 2;
+            }
+
+            // Diagnosis
+            if (values.diagnosis) {
+                yPos = checkPageBreak(yPos, 15);
+                doc.setFont("helvetica", "bold");
+                doc.text("Provisional Diagnosis:", 10, yPos);
+                yPos += 6;
+                doc.setFont("helvetica", "normal");
+                const diagText = doc.splitTextToSize(values.diagnosis, 180);
+                diagText.forEach(line => {
                     yPos = checkPageBreak(yPos, 5);
                     doc.text(line, 10, yPos);
                     yPos += 5;
@@ -785,26 +1204,24 @@ const DoctorPrescriptionEntry = () => {
                 yPos += 4;
             }
 
-            // Diagnosis
-            yPos = checkPageBreak(yPos, 10);
-            doc.setFont("helvetica", "bold");
-            doc.text("Diagnosis:", 10, yPos);
-            yPos += 6;
-            doc.setFont("helvetica", "normal");
-            const diagnosisText = doc.splitTextToSize(values.diagnosis || "N/A", 180);
-            diagnosisText.forEach(line => {
-                yPos = checkPageBreak(yPos, 5);
-                doc.text(line, 10, yPos);
-                yPos += 5;
-            });
-            yPos += 4;
+            // Casualty / Emergency Notes
+            if (values.casuality_notes) {
+                yPos = checkPageBreak(yPos, 15);
+                doc.setFont("helvetica", "bold");
+                doc.text("Casualty / Emergency Notes:", 10, yPos);
+                yPos += 6;
+                doc.setFont("helvetica", "normal");
+                const casLines = doc.splitTextToSize(values.casuality_notes, 175);
+                casLines.forEach(line => {
+                    yPos = checkPageBreak(yPos, 5);
+                    doc.text(line, 15, yPos);
+                    yPos += 5;
+                });
+                yPos += 4;
+            }
 
-            yPos = checkPageBreak(yPos, 6);
-            doc.line(10, yPos, 200, yPos);
-            yPos += 6;
-
-            // Rx (Medicines)
-            yPos = checkPageBreak(yPos, 10);
+            // Rx
+            yPos = checkPageBreak(yPos, 15);
             doc.setFont("helvetica", "bold");
             doc.setFontSize(12);
             doc.text("Rx:", 10, yPos);
@@ -813,13 +1230,14 @@ const DoctorPrescriptionEntry = () => {
             doc.setFontSize(10);
             autoTable(doc, {
                 startY: yPos,
-                head: [['S.No', 'Medicine Name', 'Dosage', 'Frequency', 'Duration']],
+                head: [['S.No', 'Medicine Name', 'Dosage', 'Frequency', 'Duration', 'Qty']],
                 body: validMedicines.map((med, index) => [
                     index + 1,
                     med.medicine_name,
                     med.dosage || "-",
                     med.frequency || "-",
-                    med.duration || "-"
+                    med.duration || "-",
+                    med.total_qty || "-"
                 ]),
                 theme: 'grid',
                 headStyles: { fillColor: [245, 245, 245], textColor: [0, 0, 0], fontStyle: 'bold' },
@@ -828,7 +1246,8 @@ const DoctorPrescriptionEntry = () => {
                     1: { cellWidth: 'auto' },
                     2: { cellWidth: 25 },
                     3: { cellWidth: 30 },
-                    4: { cellWidth: 25 }
+                    4: { cellWidth: 25 },
+                    5: { cellWidth: 15 }
                 },
                 margin: { left: 10, right: 10 },
                 styles: { fontSize: 9 }
@@ -836,10 +1255,21 @@ const DoctorPrescriptionEntry = () => {
 
             yPos = doc.lastAutoTable.finalY + 10;
 
-            yPos += 4;
-            yPos = checkPageBreak(yPos, 6);
-            doc.line(10, yPos, 200, yPos);
-            yPos += 6;
+            // OTC / Supplements / Herbal (Printed if present)
+            if (values.otc) {
+                yPos = checkPageBreak(yPos, 10);
+                doc.setFont("helvetica", "bold");
+                doc.text("OTC / Supplements / Herbal:", 10, yPos);
+                yPos += 6;
+                doc.setFont("helvetica", "normal");
+                const otcLines = doc.splitTextToSize(values.otc, 180);
+                otcLines.forEach(line => {
+                    yPos = checkPageBreak(yPos, 5);
+                    doc.text(line, 15, yPos);
+                    yPos += 5;
+                });
+                yPos += 4;
+            }
 
             // Lab Tests
             if (selectedLabTests.length > 0) {
@@ -855,82 +1285,82 @@ const DoctorPrescriptionEntry = () => {
                     yPos += 5;
                 });
                 yPos += 4;
-                yPos = checkPageBreak(yPos, 6);
-                doc.line(10, yPos, 200, yPos);
-                yPos += 6;
             }
 
             // Advice
-            yPos = checkPageBreak(yPos, 10);
-            doc.setFont("helvetica", "bold");
-            doc.text("Advice:", 10, yPos);
-            yPos += 6;
-            doc.setFont("helvetica", "normal");
-            if (values.diet_advice) {
-                const dietText = doc.splitTextToSize(`Diet: ${values.diet_advice}`, 180);
-                dietText.forEach(line => {
+            if (values.diet_advice || values.rest_advice || values.next_visit_date || values.referral) {
+                yPos = checkPageBreak(yPos, 15);
+                doc.setFont("helvetica", "bold");
+                doc.text("Advice & Plan:", 10, yPos);
+                yPos += 6;
+                doc.setFont("helvetica", "normal");
+                if (values.diet_advice) {
+                    const dietText = doc.splitTextToSize(`Diet: ${values.diet_advice}`, 180);
+                    dietText.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (values.rest_advice) {
+                    const restText = doc.splitTextToSize(`Rest: ${values.rest_advice}`, 180);
+                    restText.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (values.referral) {
+                    const referralText = doc.splitTextToSize(`Referral: ${values.referral}`, 180);
+                    referralText.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (values.next_visit_date) {
                     yPos = checkPageBreak(yPos, 5);
-                    doc.text(line, 15, yPos);
+                    doc.text(`Next Visit: ${values.next_visit_date.format("DD-MM-YYYY")}`, 15, yPos);
                     yPos += 5;
-                });
-            }
-            if (values.rest_advice) {
-                const restText = doc.splitTextToSize(`Rest: ${values.rest_advice}`, 180);
-                restText.forEach(line => {
-                    yPos = checkPageBreak(yPos, 5);
-                    doc.text(line, 15, yPos);
-                    yPos += 5;
-                });
-            }
-            if (values.next_visit_date) {
-                yPos = checkPageBreak(yPos, 5);
-                doc.text(
-                    `Next Visit: ${values.next_visit_date.format("DD-MM-YYYY")}`,
-                    15,
-                    yPos
-                );
-                yPos += 5;
+                }
             }
 
-            yPos += 10;
-            yPos = checkPageBreak(yPos, 10);
+            yPos += 15;
+            yPos = checkPageBreak(yPos, 15);
             doc.line(10, yPos, 200, yPos);
             yPos += 10;
 
-            // Doctor Signature
-            yPos = checkPageBreak(yPos, 15);
+            // Signature
             doc.setFont("helvetica", "bold");
             doc.text(`${doctorName}`, 140, yPos);
             doc.setFont("helvetica", "normal");
             doc.text("Doctor Signature", 140, yPos + 5);
 
-            // Save PDF
             doc.save(`Prescription_${patient_id}_${visit_id}_${includeSymptoms ? "Doctor" : "Patient"}.pdf`);
 
             Swal.fire({
                 icon: "success",
                 title: "Success",
-                text: "Prescription saved and PDF downloaded successfully!",
+                text: "PDF generated and downloaded successfully!",
             });
         } catch (error) {
-            console.error("PDF Generation Error:", error);
+            console.error("PDF Error:", error);
             Swal.fire({
                 icon: "error",
                 title: "Error",
-                text: error.response?.data?.error || "Failed to generate PDF",
+                text: "Failed to generate PDF",
             });
         } finally {
             setLoading(false);
         }
     };
 
+    // History Record PDF generator
     const generatePrescriptionPDF = (record, includeSymptoms = true) => {
         if (!record) return;
 
         try {
             const doc = new jsPDF();
-
-            // Header
             doc.setFontSize(18);
             doc.setFont("helvetica", "bold");
             doc.text("Bishop Walsh Memorial Hospital", 105, 15, { align: "center" });
@@ -938,9 +1368,7 @@ const DoctorPrescriptionEntry = () => {
             doc.setFontSize(10);
             doc.setFont("helvetica", "normal");
             doc.text("Thanneerpandal, Thadagam, Coimbatore -641108", 105, 22, { align: "center" });
-            doc.text("PH No: 0422-2967607 | walshhospital@gmail.com", 105, 28, {
-                align: "center",
-            });
+            doc.text("PH No: 0422-2967607 | walshhospital@gmail.com", 105, 28, { align: "center" });
 
             doc.setLineWidth(0.5);
             doc.line(10, 32, 200, 32);
@@ -967,38 +1395,235 @@ const DoctorPrescriptionEntry = () => {
                 return currentYPos;
             };
 
-            // Clinical Findings
+            // Vitals
             yPos = checkPageBreak(yPos, 20);
             doc.setFont("helvetica", "bold");
-            doc.text("Clinical Findings:", 10, yPos);
+            doc.text("Clinical Findings (Vitals):", 10, yPos);
             yPos += 6;
             doc.setFont("helvetica", "normal");
-            doc.text(`BP: ${record.bp || "N/A"}  |  Pulse: ${record.pulse || "N/A"}  |  Temp: ${record.temperature || "N/A"}  |  Weight: ${record.weight || "N/A"}`, 10, yPos);
-            yPos += 8;
+            const rawBp = record.bp_systolic ? `${record.bp_systolic}/${record.bp_diastolic}` : record.bp;
+            const rawSpo2 = record.spo2 ? `${record.spo2}%` : "N/A";
+            const rawHeight = record.height ? `${record.height} cm` : "N/A";
+            const rawBmi = record.bmi || "N/A";
+            doc.text(`BP: ${rawBp || "N/A"} | Pulse: ${record.pulse || "N/A"} bpm | SpO2: ${rawSpo2} | Temp: ${record.temperature || "N/A"} | Weight: ${record.weight || "N/A"} kg | Height: ${rawHeight} | BMI: ${rawBmi}`, 10, yPos);
+            yPos += 10;
 
-            // Symptoms
-            yPos = checkPageBreak(yPos, 10);
-            doc.setFont("helvetica", "bold");
-            doc.text("Symptoms:", 10, yPos);
-            yPos += 6;
-            doc.setFont("helvetica", "normal");
-            const symptomsText = doc.splitTextToSize(record.symptoms || "N/A", 180);
-            symptomsText.forEach(line => {
-                yPos = checkPageBreak(yPos, 5);
-                doc.text(line, 10, yPos);
-                yPos += 5;
-            });
-            yPos += 4;
+            // Allergies & Medical History
+            let allergiesList = [];
+            if (Array.isArray(record.allergies)) {
+                allergiesList = record.allergies;
+            } else if (typeof record.allergies === "string") {
+                try {
+                    const parsed = JSON.parse(record.allergies);
+                    if (Array.isArray(parsed)) allergiesList = parsed;
+                    else allergiesList = [record.allergies];
+                } catch (e) {
+                    allergiesList = record.allergies ? [record.allergies] : [];
+                }
+            }
+            const hasRecAllergies = allergiesList && allergiesList.length > 0;
+            const hasRecAllergyNotes = record.allergy_notes && record.allergy_notes.trim() !== "";
+            const hasRecHistory = record.pmh || record.surgical || record.family || record.immunization || record.menstrual;
 
-            // HOPI
-            if (includeSymptoms) {
-                yPos = checkPageBreak(yPos, 10);
+            if (hasRecAllergies || hasRecAllergyNotes || hasRecHistory) {
+                yPos = checkPageBreak(yPos, 15);
                 doc.setFont("helvetica", "bold");
-                doc.text("HOPI:", 10, yPos);
+                doc.text("Allergies & Medical History:", 10, yPos);
                 yPos += 6;
                 doc.setFont("helvetica", "normal");
-                const hopiText = doc.splitTextToSize(record.hopi || "N/A", 180);
-                hopiText.forEach(line => {
+
+                if (hasRecAllergies) {
+                    yPos = checkPageBreak(yPos, 5);
+                    doc.setFont("helvetica", "bold");
+                    doc.text("Known Allergies: ", 15, yPos);
+                    doc.setFont("helvetica", "normal");
+                    doc.text(allergiesList.join(", "), 48, yPos);
+                    yPos += 5;
+                }
+                if (hasRecAllergyNotes) {
+                    const notesLines = doc.splitTextToSize(`Reaction Details: ${record.allergy_notes}`, 175);
+                    notesLines.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (record.pmh) {
+                    const pmhLines = doc.splitTextToSize(`PMH: ${record.pmh}`, 175);
+                    pmhLines.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (record.surgical) {
+                    const surgicalLines = doc.splitTextToSize(`Surgical History: ${record.surgical}`, 175);
+                    surgicalLines.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (record.family) {
+                    const familyLines = doc.splitTextToSize(`Family History: ${record.family}`, 175);
+                    familyLines.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (record.immunization) {
+                    const immLines = doc.splitTextToSize(`Immunization: ${record.immunization}`, 175);
+                    immLines.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (record.menstrual) {
+                    const menLines = doc.splitTextToSize(`Menstrual / Obstetric: ${record.menstrual}`, 175);
+                    menLines.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                yPos += 2;
+            }
+
+            // Social History
+            const hasRecSocial = record.smoking || record.alcohol || record.tobacco || record.occupation;
+            if (hasRecSocial) {
+                yPos = checkPageBreak(yPos, 15);
+                doc.setFont("helvetica", "bold");
+                doc.text("Social History:", 10, yPos);
+                yPos += 6;
+                doc.setFont("helvetica", "normal");
+
+                let socialParts = [];
+                if (record.smoking) {
+                    let smokingStr = `Smoking: ${record.smoking}`;
+                    if ((record.smoking === "Current" || record.smoking === "Former") && record.smoking_packs) {
+                        smokingStr += ` (${record.smoking_packs} pack-years)`;
+                    }
+                    socialParts.push(smokingStr);
+                }
+                if (record.alcohol) {
+                    socialParts.push(`Alcohol Use: ${record.alcohol}`);
+                }
+                if (record.tobacco) {
+                    socialParts.push(`Tobacco/Substance: ${record.tobacco}`);
+                }
+
+                if (socialParts.length > 0) {
+                    yPos = checkPageBreak(yPos, 5);
+                    doc.text(socialParts.join(" | "), 15, yPos);
+                    yPos += 5;
+                }
+                if (record.occupation) {
+                    yPos = checkPageBreak(yPos, 5);
+                    doc.text(`Occupation: ${record.occupation}`, 15, yPos);
+                    yPos += 5;
+                }
+                yPos += 2;
+            }
+
+            // Clinical Examination & History
+            if (includeSymptoms && (record.symptoms || record.hopi || record.general_examination)) {
+                yPos = checkPageBreak(yPos, 15);
+                doc.setFont("helvetica", "bold");
+                doc.text("Clinical Examination & History:", 10, yPos);
+                yPos += 6;
+                doc.setFont("helvetica", "normal");
+
+                if (record.symptoms) {
+                    const symptomsText = doc.splitTextToSize(`Symptoms: ${record.symptoms}`, 175);
+                    symptomsText.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (record.hopi) {
+                    const hopiText = doc.splitTextToSize(`HOPI: ${record.hopi}`, 175);
+                    hopiText.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (record.general_examination) {
+                    const genLines = doc.splitTextToSize(`General Examination: ${record.general_examination}`, 175);
+                    genLines.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                yPos += 2;
+            }
+
+            // Systemic Examination
+            const hasRecSystemic = record.respiratory || record.cvs || record.cns || record.pa || record.systemic_others;
+            if (hasRecSystemic) {
+                yPos = checkPageBreak(yPos, 15);
+                doc.setFont("helvetica", "bold");
+                doc.text("Systemic Examination:", 10, yPos);
+                yPos += 6;
+                doc.setFont("helvetica", "normal");
+
+                if (record.respiratory) {
+                    const respLines = doc.splitTextToSize(`Respiratory System: ${record.respiratory}`, 175);
+                    respLines.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (record.cvs) {
+                    const cvsLines = doc.splitTextToSize(`Cardiovascular System: ${record.cvs}`, 175);
+                    cvsLines.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (record.cns) {
+                    const cnsLines = doc.splitTextToSize(`Nervous System (CNS): ${record.cns}`, 175);
+                    cnsLines.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (record.pa) {
+                    const paLines = doc.splitTextToSize(`Per Abdomen (P/A): ${record.pa}`, 175);
+                    paLines.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (record.systemic_others) {
+                    const otherSysLines = doc.splitTextToSize(`Other Systemic Exam: ${record.systemic_others}`, 175);
+                    otherSysLines.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                yPos += 2;
+            }
+
+            // Diagnosis
+            if (record.diagnosis) {
+                yPos = checkPageBreak(yPos, 15);
+                doc.setFont("helvetica", "bold");
+                doc.text("Diagnosis:", 10, yPos);
+                yPos += 6;
+                doc.setFont("helvetica", "normal");
+                const diagnosisText = doc.splitTextToSize(record.diagnosis, 180);
+                diagnosisText.forEach(line => {
                     yPos = checkPageBreak(yPos, 5);
                     doc.text(line, 10, yPos);
                     yPos += 5;
@@ -1006,26 +1631,24 @@ const DoctorPrescriptionEntry = () => {
                 yPos += 4;
             }
 
-            // Diagnosis
-            yPos = checkPageBreak(yPos, 10);
-            doc.setFont("helvetica", "bold");
-            doc.text("Diagnosis:", 10, yPos);
-            yPos += 6;
-            doc.setFont("helvetica", "normal");
-            const diagnosisText = doc.splitTextToSize(record.diagnosis || "N/A", 180);
-            diagnosisText.forEach(line => {
-                yPos = checkPageBreak(yPos, 5);
-                doc.text(line, 10, yPos);
-                yPos += 5;
-            });
-            yPos += 4;
+            // Casualty / Emergency Notes
+            if (record.casuality_notes) {
+                yPos = checkPageBreak(yPos, 15);
+                doc.setFont("helvetica", "bold");
+                doc.text("Casualty / Emergency Notes:", 10, yPos);
+                yPos += 6;
+                doc.setFont("helvetica", "normal");
+                const casLines = doc.splitTextToSize(record.casuality_notes, 175);
+                casLines.forEach(line => {
+                    yPos = checkPageBreak(yPos, 5);
+                    doc.text(line, 15, yPos);
+                    yPos += 5;
+                });
+                yPos += 4;
+            }
 
-            yPos = checkPageBreak(yPos, 6);
-            doc.line(10, yPos, 200, yPos);
-            yPos += 6;
-
-            // Rx (Medicines)
-            yPos = checkPageBreak(yPos, 10);
+            // Rx
+            yPos = checkPageBreak(yPos, 15);
             doc.setFont("helvetica", "bold");
             doc.setFontSize(12);
             doc.text("Rx:", 10, yPos);
@@ -1035,13 +1658,14 @@ const DoctorPrescriptionEntry = () => {
             if (record.medicines && record.medicines.length > 0) {
                 autoTable(doc, {
                     startY: yPos,
-                    head: [['S.No', 'Medicine Name', 'Dosage', 'Frequency', 'Duration']],
+                    head: [['S.No', 'Medicine Name', 'Dosage', 'Frequency', 'Duration', 'Qty']],
                     body: record.medicines.map((med, index) => [
                         index + 1,
                         med.medicine_name,
                         med.dosage || "-",
                         med.frequency || "-",
-                        med.duration || "-"
+                        med.duration || "-",
+                        med.total_qty || calculateTotalQty(med.frequency, med.duration) || "-"
                     ]),
                     theme: 'grid',
                     headStyles: { fillColor: [245, 245, 245], textColor: [0, 0, 0], fontStyle: 'bold' },
@@ -1050,7 +1674,8 @@ const DoctorPrescriptionEntry = () => {
                         1: { cellWidth: 'auto' },
                         2: { cellWidth: 25 },
                         3: { cellWidth: 30 },
-                        4: { cellWidth: 25 }
+                        4: { cellWidth: 25 },
+                        5: { cellWidth: 15 }
                     },
                     margin: { left: 10, right: 10 },
                     styles: { fontSize: 9 }
@@ -1062,10 +1687,21 @@ const DoctorPrescriptionEntry = () => {
                 yPos += 6;
             }
 
-            yPos += 4;
-            yPos = checkPageBreak(yPos, 6);
-            doc.line(10, yPos, 200, yPos);
-            yPos += 6;
+            // OTC / Supplements / Herbal in history print
+            if (record.otc) {
+                yPos = checkPageBreak(yPos, 10);
+                doc.setFont("helvetica", "bold");
+                doc.text("OTC / Supplements / Herbal:", 10, yPos);
+                yPos += 6;
+                doc.setFont("helvetica", "normal");
+                const otcLines = doc.splitTextToSize(record.otc, 180);
+                otcLines.forEach(line => {
+                    yPos = checkPageBreak(yPos, 5);
+                    doc.text(line, 15, yPos);
+                    yPos += 5;
+                });
+                yPos += 4;
+            }
 
             // Lab Tests
             if (record.lab_tests && record.lab_tests.length > 0) {
@@ -1081,135 +1717,848 @@ const DoctorPrescriptionEntry = () => {
                     yPos += 5;
                 });
                 yPos += 4;
-                yPos = checkPageBreak(yPos, 6);
-                doc.line(10, yPos, 200, yPos);
-                yPos += 6;
             }
 
             // Advice
-            yPos = checkPageBreak(yPos, 10);
-            doc.setFont("helvetica", "bold");
-            doc.text("Advice:", 10, yPos);
-            yPos += 6;
-            doc.setFont("helvetica", "normal");
-            if (record.diet_advice) {
-                const dietText = doc.splitTextToSize(`Diet: ${record.diet_advice}`, 180);
-                dietText.forEach(line => {
+            if (record.diet_advice || record.rest_advice || record.next_visit_date || record.referral) {
+                yPos = checkPageBreak(yPos, 10);
+                doc.setFont("helvetica", "bold");
+                doc.text("Advice & Plan:", 10, yPos);
+                yPos += 6;
+                doc.setFont("helvetica", "normal");
+                if (record.diet_advice) {
+                    const dietText = doc.splitTextToSize(`Diet: ${record.diet_advice}`, 180);
+                    dietText.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (record.rest_advice) {
+                    const restText = doc.splitTextToSize(`Rest: ${record.rest_advice}`, 180);
+                    restText.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (record.referral) {
+                    const referralText = doc.splitTextToSize(`Referral: ${record.referral}`, 180);
+                    referralText.forEach(line => {
+                        yPos = checkPageBreak(yPos, 5);
+                        doc.text(line, 15, yPos);
+                        yPos += 5;
+                    });
+                }
+                if (record.next_visit_date) {
                     yPos = checkPageBreak(yPos, 5);
-                    doc.text(line, 15, yPos);
+                    doc.text(`Next Visit: ${moment(record.next_visit_date).format("DD-MM-YYYY")}`, 15, yPos);
                     yPos += 5;
-                });
-            }
-            if (record.rest_advice) {
-                const restText = doc.splitTextToSize(`Rest: ${record.rest_advice}`, 180);
-                restText.forEach(line => {
-                    yPos = checkPageBreak(yPos, 5);
-                    doc.text(line, 15, yPos);
-                    yPos += 5;
-                });
-            }
-            if (record.next_visit_date) {
-                yPos = checkPageBreak(yPos, 5);
-                doc.text(
-                    `Next Visit: ${moment(record.next_visit_date).format("DD-MM-YYYY")}`,
-                    15,
-                    yPos
-                );
-                yPos += 5;
+                }
             }
 
-            yPos += 10;
-            yPos = checkPageBreak(yPos, 10);
+            yPos += 15;
+            yPos = checkPageBreak(yPos, 15);
             doc.line(10, yPos, 200, yPos);
             yPos += 10;
 
-            // Doctor Signature
-            yPos = checkPageBreak(yPos, 15);
             doc.setFont("helvetica", "bold");
             doc.text(`${record.doctor_name || doctorName}`, 140, yPos);
             doc.setFont("helvetica", "normal");
             doc.text("Doctor Signature", 140, yPos + 5);
 
-            // Save PDF
             doc.save(`Prescription_History_${patient_id}_${record.visit_id}_${includeSymptoms ? "Doctor" : "Patient"}.pdf`);
             message.success("PDF generated successfully!");
         } catch (error) {
-            console.error("PDF Generation Error:", error);
+            console.error("PDF History Error:", error);
             message.error("Failed to generate PDF");
         }
     };
 
+    // Tabs content definitions
+    const tabItems = [
+        {
+            key: "1",
+            label: "1. Visit & Vitals",
+            forceRender: true,
+            children: (
+                <div style={{ padding: "12px 0" }}>
+                    <SectionCard title="Visit Information" color={COLORS.visit} icon="📅">
+                        <Row gutter={[16, 16]}>
+                            <Col span={8}>
+                                <Form.Item label="Visit Time" name="visit_time">
+                                    <Input type="time" className="nav-input" id="visit_time" />
+                                </Form.Item>
+                            </Col>
+                            <Col span={8}>
+                                <Form.Item label="Visit Type" name="visit_type">
+                                    <Select className="nav-input" placeholder="Select visit type" id="visit_type">
+                                        <Option value="OPD">OPD</Option>
+                                        <Option value="IPD">IPD</Option>
+                                        <Option value="Emergency / Casualty">Emergency / Casualty</Option>
+                                        <Option value="ICU">ICU</Option>
+                                        <Option value="Day Care">Day Care</Option>
+                                        <Option value="Teleconsultation">Teleconsultation</Option>
+                                    </Select>
+                                </Form.Item>
+                            </Col>
+                            <Col span={8}>
+                                <Form.Item label="Department / Specialty" name="department">
+                                    <Select className="nav-input" placeholder="Select specialty" id="department">
+                                        <Option value="General Medicine">General Medicine</Option>
+                                        <Option value="General Surgery">General Surgery</Option>
+                                        <Option value="Paediatrics">Paediatrics</Option>
+                                        <Option value="Obstetrics & Gynaecology">Obstetrics & Gynaecology</Option>
+                                        <Option value="Orthopaedics">Orthopaedics</Option>
+                                        <Option value="Cardiology">Cardiology</Option>
+                                        <Option value="Neurology">Neurology</Option>
+                                        <Option value="Dermatology">Dermatology</Option>
+                                        <Option value="ENT">ENT</Option>
+                                        <Option value="Ophthalmology">Ophthalmology</Option>
+                                        <Option value="Psychiatry">Psychiatry</Option>
+                                        <Option value="Oncology">Oncology</Option>
+                                        <Option value="Urology">Urology</Option>
+                                        <Option value="Nephrology">Nephrology</Option>
+                                        <Option value="Pulmonology">Pulmonology</Option>
+                                        <Option value="Endocrinology">Endocrinology</Option>
+                                        <Option value="Gastroenterology">Gastroenterology</Option>
+                                        <Option value="Emergency">Emergency</Option>
+                                    </Select>
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                        <Row gutter={[16, 16]}>
+                            <Col span={12}>
+                                <Form.Item label="Registration No." name="reg_no">
+                                    <Input placeholder="REG-2026-001" className="nav-input" id="reg_no" />
+                                </Form.Item>
+                            </Col>
+                            <Col span={12}>
+                                <Form.Item label="Referring Doctor" name="referring_doctor">
+                                    <Input placeholder="Dr. Name / Self / Walk-in" className="nav-input" id="referring_doctor" />
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                    </SectionCard>
 
-    const handleViewBill = (invoice_no) => {
-        setShowModal(true);
-        setBillData({ invoice_no });
-    };
+                    <SectionCard title="Vitals" color={COLORS.vitals} icon="🩺">
+                        <Row gutter={[16, 16]}>
+                            <Col span={8}>
+                                <Form.Item label="Blood Pressure (Systolic / Diastolic)" required>
+                                    <Row gutter={8}>
+                                        <Col span={11}>
+                                            <Form.Item name="bp_systolic" noStyle rules={[{ required: true, message: "Systolic is required" }]}>
+                                                <Input placeholder="SYS" suffix="mmHg" className="nav-input" id="bp_systolic" />
+                                            </Form.Item>
+                                        </Col>
+                                        <Col span={2} style={{ textAlign: "center", lineHeight: "32px", fontWeight: "bold" }}>/</Col>
+                                        <Col span={11}>
+                                            <Form.Item name="bp_diastolic" noStyle rules={[{ required: true, message: "Diastolic is required" }]}>
+                                                <Input placeholder="DIA" suffix="mmHg" className="nav-input" id="bp_diastolic" />
+                                            </Form.Item>
+                                        </Col>
+                                    </Row>
+                                </Form.Item>
+                            </Col>
+                            <Col span={8}>
+                                <Form.Item label="Pulse Rate" name="pulse" rules={[{ required: true, message: "Pulse rate is required" }]}>
+                                    <Input placeholder="72" suffix="bpm" className="nav-input" id="pulse" />
+                                </Form.Item>
+                            </Col>
+                            <Col span={8}>
+                                <Form.Item label="SpO₂" name="spo2" rules={[{ required: true, message: "SpO2 is required" }]}>
+                                    <Input placeholder="98" suffix="%" className="nav-input" id="spo2" />
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                        <Row gutter={[16, 16]}>
+                            <Col span={6}>
+                                <Form.Item label="Temperature" name="temperature">
+                                    <Input placeholder="98.6" suffix="°F" className="nav-input" id="temperature" />
+                                </Form.Item>
+                            </Col>
+                            <Col span={6}>
+                                <Form.Item label="Weight" name="weight">
+                                    <Input placeholder="65" suffix="kg" className="nav-input" id="weight" />
+                                </Form.Item>
+                            </Col>
+                            <Col span={6}>
+                                <Form.Item label="Height" name="height">
+                                    <Input placeholder="170" suffix="cm" className="nav-input" id="height" />
+                                </Form.Item>
+                            </Col>
+                            <Col span={6}>
+                                <Form.Item label="BMI" name="bmi">
+                                    <Input
+                                        readOnly
+                                        style={{ background: "#f5f5f5", cursor: "not-allowed" }}
+                                        placeholder="Auto BMI"
+                                        suffix={getBMIBadge(weightVal && heightVal ? form.getFieldValue("bmi") : "")}
+                                        id="bmi"
+                                    />
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                    </SectionCard>
+                </div>
+            )
+        },
+        {
+            key: "2",
+            label: "2. History & Allergies",
+            forceRender: true,
+            children: (
+                <div style={{ padding: "12px 0" }}>
+                    <SectionCard title="Allergies" color={COLORS.allergies} icon="⚠️">
+                        <Row gutter={[16, 16]}>
+                            <Col span={24}>
+                                <div style={{ marginBottom: "12px" }}>
+                                    <label style={{ display: "block", marginBottom: "6px", fontWeight: "600" }}>Known Allergies (Drug / Food / Environmental)</label>
+                                    <div style={{ display: "flex", gap: "8px" }}>
+                                        <Input
+                                            value={allergyInput}
+                                            onChange={(e) => setAllergyInput(e.target.value)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === "Enter") {
+                                                    e.preventDefault();
+                                                    addAllergy();
+                                                }
+                                            }}
+                                            placeholder="Type allergy and press Enter"
+                                            className="nav-input"
+                                            id="allergy_input_field"
+                                        />
+                                        <Button type="primary" onClick={addAllergy} style={{ background: "#C62828", borderColor: "#C62828" }}>
+                                            + Add Allergy
+                                        </Button>
+                                    </div>
+                                </div>
+                                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", minHeight: "30px", marginBottom: "12px" }}>
+                                    {allergies.length === 0 && (
+                                        <span style={{ fontStyle: "italic", color: "#bfbfbf", fontSize: "13px" }}>No allergies added</span>
+                                    )}
+                                    {allergies.map((tag) => (
+                                        <Tag
+                                            key={tag}
+                                            color="red"
+                                            closable
+                                            onClose={(e) => {
+                                                e.preventDefault();
+                                                removeAllergy(tag);
+                                            }}
+                                        >
+                                            {tag}
+                                        </Tag>
+                                    ))}
+                                </div>
+                            </Col>
+                        </Row>
+                        <Row gutter={[16, 16]}>
+                            <Col span={24}>
+                                <Form.Item label="Allergy / Reaction Details" name="allergy_notes">
+                                    <TextArea rows={2} placeholder="Describe reactions: rash, anaphylaxis, etc." className="nav-input" id="allergy_notes" />
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                    </SectionCard>
+
+                    <SectionCard title="Medical History" color={COLORS.history} icon="📂">
+                        <Row gutter={[16, 16]}>
+                            <Col span={24}>
+                                <Form.Item label="Past Medical History (PMH)" name="pmh">
+                                    <TextArea rows={3} placeholder="Diabetes, Hypertension, Asthma, Prior hospitalisations..." className="nav-input" id="pmh" />
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                        <Row gutter={[16, 16]}>
+                            <Col span={12}>
+                                <Form.Item label="Surgical History" name="surgical">
+                                    <TextArea rows={3} placeholder="Previous surgeries, procedures, dates..." className="nav-input" id="surgical" />
+                                </Form.Item>
+                            </Col>
+                            <Col span={12}>
+                                <Form.Item label="Family History" name="family">
+                                    <TextArea rows={3} placeholder="Diabetes, Heart disease, Hypertension in family..." className="nav-input" id="family" />
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                        <Row gutter={[16, 16]}>
+                            <Col span={12}>
+                                <Form.Item label="Immunization History" name="immunization">
+                                    <TextArea rows={2} placeholder="COVID, Hepatitis B, Tetanus status..." className="nav-input" id="immunization" />
+                                </Form.Item>
+                            </Col>
+                            <Col span={12}>
+                                <Form.Item label="Menstrual / Obstetric History" name="menstrual">
+                                    <TextArea rows={2} placeholder="LMP, cycle regularity, G/P/A status..." className="nav-input" id="menstrual" />
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                    </SectionCard>
+
+                    <SectionCard title="Social History" color={COLORS.social} icon="🧑‍🤝‍🧑">
+                        <Row gutter={[16, 16]}>
+                            <Col span={6}>
+                                <Form.Item label="Smoking" name="smoking">
+                                    <Select className="nav-input" placeholder="Select" id="smoking">
+                                        <Option value="Never">Never</Option>
+                                        <Option value="Former">Former</Option>
+                                        <Option value="Current">Current</Option>
+                                    </Select>
+                                </Form.Item>
+                            </Col>
+                            <Col span={6}>
+                                <Form.Item label="Pack-Years (if smoker)" name="smoking_packs">
+                                    <Input placeholder="e.g. 10" type="number" className="nav-input" id="smoking_packs" />
+                                </Form.Item>
+                            </Col>
+                            <Col span={6}>
+                                <Form.Item label="Alcohol Use" name="alcohol">
+                                    <Select className="nav-input" placeholder="Select" id="alcohol">
+                                        <Option value="None">None</Option>
+                                        <Option value="Occasional">Occasional</Option>
+                                        <Option value="Moderate">Moderate</Option>
+                                        <Option value="Heavy">Heavy</Option>
+                                        <Option value="Former">Former</Option>
+                                    </Select>
+                                </Form.Item>
+                            </Col>
+                            <Col span={6}>
+                                <Form.Item label="Tobacco / Substance Use" name="tobacco">
+                                    <Select className="nav-input" placeholder="Select" id="tobacco">
+                                        <Option value="None">None</Option>
+                                        <Option value="Chewing tobacco">Chewing tobacco</Option>
+                                        <Option value="Gutka">Gutka</Option>
+                                        <Option value="Cannabis">Cannabis</Option>
+                                        <Option value="Others">Others</Option>
+                                    </Select>
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                        <Row gutter={[16, 16]}>
+                            <Col span={24}>
+                                <Form.Item label="Occupation" name="occupation">
+                                    <Input placeholder="e.g. Farmer, Engineer, Homemaker..." className="nav-input" id="occupation" />
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                    </SectionCard>
+                </div>
+            )
+        },
+        {
+            key: "3",
+            label: "3. Clinical Exam",
+            forceRender: true,
+            children: (
+                <div style={{ padding: "12px 0" }}>
+                    <SectionCard title="Clinical History" color={COLORS.clinical} icon="🩺">
+                        <Row gutter={[16, 16]}>
+                            <Col span={24}>
+                                <Form.Item
+                                    label={
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+                                            <span>Symptoms / Chief Complaints</span>
+                                            <Button
+                                                type="text"
+                                                size="small"
+                                                icon={<AudioOutlined style={{ color: listeningField === "symptoms" ? "#ff4d4f" : "#1890ff" }} />}
+                                                onClick={() => handleListen("symptoms")}
+                                                title="Voice Dictation"
+                                            >
+                                                {listeningField === "symptoms" ? "Listening..." : "Dictate"}
+                                            </Button>
+                                        </div>
+                                    }
+                                    name="symptoms"
+                                    rules={[{ required: true, message: "Symptoms / Chief Complaints are required" }]}
+                                >
+                                    <TextArea rows={3} placeholder="Chief complaints presented by patient" className="nav-input" id="symptoms" />
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                        <Row gutter={[16, 16]}>
+                            <Col span={24}>
+                                <Form.Item
+                                    label={
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+                                            <span>History of Present Illness (HOPI)</span>
+                                            <Button
+                                                type="text"
+                                                size="small"
+                                                icon={<AudioOutlined style={{ color: listeningField === "hopi" ? "#ff4d4f" : "#1890ff" }} />}
+                                                onClick={() => handleListen("hopi")}
+                                                title="Voice Dictation"
+                                            >
+                                                {listeningField === "hopi" ? "Listening..." : "Dictate"}
+                                            </Button>
+                                        </div>
+                                    }
+                                    name="hopi"
+                                >
+                                    <TextArea rows={4} placeholder="Onset, progression, relief factors..." className="nav-input" id="hopi" />
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                        <Row gutter={[16, 16]}>
+                            <Col span={24}>
+                                <Form.Item label="General Examination" name="general_examination">
+                                    <TextArea rows={3} placeholder="Appearance, pallor, icterus, cyanosis, edema..." className="nav-input" id="general_examination" />
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                    </SectionCard>
+
+                    <SectionCard title="Systemic Examination" color={COLORS.systemic} icon="🫁">
+                        <Row gutter={[16, 16]}>
+                            <Col span={12}>
+                                <Form.Item label="Chest / Respiratory System" name="respiratory">
+                                    <TextArea rows={3} placeholder="Air entry, breath sounds, wheeze..." className="nav-input" id="respiratory" />
+                                </Form.Item>
+                            </Col>
+                            <Col span={12}>
+                                <Form.Item label="CVS / Cardiac System" name="cvs">
+                                    <TextArea rows={3} placeholder="Heart sounds, murmurs, rhythm..." className="nav-input" id="cvs" />
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                        <Row gutter={[16, 16]}>
+                            <Col span={12}>
+                                <Form.Item label="CNS / Neuro Systems" name="cns">
+                                    <TextArea rows={3} placeholder="Reflexes, cranial nerves, conscious level..." className="nav-input" id="cns" />
+                                </Form.Item>
+                            </Col>
+                            <Col span={12}>
+                                <Form.Item label="P/A (Per Abdomen)" name="pa">
+                                    <TextArea rows={3} placeholder="Soft/rigid/tender, organomegaly, guarding..." className="nav-input" id="pa" />
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                        <Row gutter={[16, 16]}>
+                            <Col span={24}>
+                                <Form.Item label="Others (Systemic Exam)" name="systemic_others">
+                                    <TextArea rows={2} placeholder="Musculoskeletal, skin, or other observations..." className="nav-input" id="systemic_others" />
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                    </SectionCard>
+                </div>
+            )
+        },
+        {
+            key: "4",
+            label: "4. Assessment & Plan",
+            forceRender: true,
+            children: (
+                <div style={{ padding: "12px 0" }}>
+                    <SectionCard title="Assessment" color={COLORS.assessment} icon="📝">
+                        <Row gutter={[16, 16]}>
+                            <Col span={24}>
+                                <Form.Item
+                                    label={
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+                                            <span>Provisional Diagnosis</span>
+                                            <Button
+                                                type="text"
+                                                size="small"
+                                                icon={<AudioOutlined style={{ color: listeningField === "diagnosis" ? "#ff4d4f" : "#1890ff" }} />}
+                                                onClick={() => handleListen("diagnosis")}
+                                                title="Voice Dictation"
+                                            >
+                                                {listeningField === "diagnosis" ? "Listening..." : "Dictate"}
+                                            </Button>
+                                        </div>
+                                    }
+                                    name="diagnosis"
+                                    rules={[{ required: true, message: "Provisional Diagnosis is required" }]}
+                                >
+                                    <TextArea rows={3} placeholder="Primary and differential diagnoses" className="nav-input" id="diagnosis" />
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                        <Row gutter={[16, 16]}>
+                            <Col span={24}>
+                                <Form.Item label="Casualty / Emergency Notes" name="casuality_notes">
+                                    <TextArea rows={3} placeholder="Triage category, resuscitation details, urgency..." className="nav-input" id="casuality_notes" />
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                    </SectionCard>
+
+                    {/* Medicines (Rx) Card */}
+                    <SectionCard
+                        title="Medicines (Rx)"
+                        color={COLORS.medications}
+                        icon="💊"
+                        extra={
+                            <Button
+                                type="dashed"
+                                style={{ color: "#FFF", borderColor: "#FFF", background: "transparent" }}
+                                icon={<PlusOutlined />}
+                                onClick={addMedicineRow}
+                                title="Shortcut: Alt + A"
+                            >
+                                Add Medicine (Alt+A)
+                            </Button>
+                        }
+                    >
+                        <table className="table table-bordered" style={{ width: "100%", borderCollapse: "collapse" }}>
+                            <thead>
+                                <tr style={{ background: "#f5f5f5" }}>
+                                    <th style={{ padding: "8px", border: "1px solid #ddd" }}>Medicine Name</th>
+                                    <th style={{ padding: "8px", border: "1px solid #ddd", width: "12%" }}>Dosage</th>
+                                    <th style={{ padding: "8px", border: "1px solid #ddd", width: "35%" }}>Frequency</th>
+                                    <th style={{ padding: "8px", border: "1px solid #ddd", width: "18%" }}>Duration</th>
+                                    <th style={{ padding: "8px", border: "1px solid #ddd", width: "8%", textAlign: "center" }}>Qty</th>
+                                    <th style={{ padding: "8px", border: "1px solid #ddd", width: "6%", textAlign: "center" }}>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {medicines.map((med, index) => (
+                                    <tr key={index}>
+                                        <td style={{ padding: "6px", border: "1px solid #ddd" }}>
+                                            <Select
+                                                showSearch
+                                                placeholder="Search medicine"
+                                                className="nav-input"
+                                                style={{ width: "100%", minWidth: "180px" }}
+                                                value={med.medicine_name || undefined}
+                                                onSearch={(value) => {
+                                                    if (value && value !== med.medicine_name) {
+                                                        searchMedicine(value);
+                                                    }
+                                                }}
+                                                onChange={(value, option) => {
+                                                    const performUpdate = () => {
+                                                        setMedicines(prevMedicines => {
+                                                            const newMedicines = [...prevMedicines];
+                                                            newMedicines[index] = {
+                                                                ...newMedicines[index],
+                                                                medicine_name: value,
+                                                                medicine_code: option?.key || ""
+                                                            };
+                                                            return newMedicines;
+                                                        });
+                                                    };
+
+                                                    if (option?.qty !== undefined && option.qty <= 0) {
+                                                        Swal.fire({
+                                                            title: "Stock Alert",
+                                                            text: "this no stock are you proceed ?",
+                                                            icon: "warning",
+                                                            showCancelButton: true,
+                                                            confirmButtonColor: "#3085d6",
+                                                            cancelButtonColor: "#d33",
+                                                            confirmButtonText: "Yes, proceed",
+                                                            cancelButtonText: "Cancel"
+                                                        }).then((result) => {
+                                                            if (result.isConfirmed) {
+                                                                performUpdate();
+                                                            }
+                                                        });
+                                                    } else {
+                                                        performUpdate();
+                                                    }
+                                                }}
+                                                filterOption={false}
+                                            >
+                                                {medicineOptions.map((option) => (
+                                                    <Option
+                                                        key={option.medicine_code}
+                                                        value={option.name}
+                                                        qty={option.qty}
+                                                    >
+                                                        {option.name} {option.qty !== undefined ? `(Stock: ${option.qty})` : ""}
+                                                    </Option>
+                                                ))}
+                                            </Select>
+                                        </td>
+                                        <td style={{ padding: "6px", border: "1px solid #ddd" }}>
+                                            <Input
+                                                placeholder="500mg"
+                                                className="nav-input"
+                                                value={med.dosage}
+                                                onChange={(e) => updateMedicineRow(index, "dosage", e.target.value)}
+                                            />
+                                        </td>
+                                        <td style={{ padding: "6px", border: "1px solid #ddd" }}>
+                                            <div style={{ display: "flex", gap: "4px", alignItems: "center" }}>
+                                                <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                                                    <span style={{ fontSize: "10px", color: "#8c8c8c" }}>M</span>
+                                                    <Input
+                                                        size="small"
+                                                        className="nav-input"
+                                                        style={{ width: "38px", textAlign: "center" }}
+                                                        placeholder="0"
+                                                        value={focusedInput?.index === index && focusedInput?.field === "morning" && parseFrequency(med.frequency).morning === "0" ? "" : parseFrequency(med.frequency).morning}
+                                                        onFocus={(e) => {
+                                                            setFocusedInput({ index, field: "morning" });
+                                                            if (parseFrequency(med.frequency).morning !== "0") e.target.select();
+                                                        }}
+                                                        onBlur={() => setFocusedInput(null)}
+                                                        onChange={(e) => {
+                                                            const val = e.target.value;
+                                                            const p = parseFrequency(med.frequency);
+                                                            const newFreq = serializeFrequency(val, p.afternoon, p.evening, p.night, p.food);
+                                                            updateMedicineRow(index, "frequency", newFreq);
+                                                        }}
+                                                    />
+                                                </div>
+                                                <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                                                    <span style={{ fontSize: "10px", color: "#8c8c8c" }}>A</span>
+                                                    <Input
+                                                        size="small"
+                                                        className="nav-input"
+                                                        style={{ width: "38px", textAlign: "center" }}
+                                                        placeholder="0"
+                                                        value={focusedInput?.index === index && focusedInput?.field === "afternoon" && parseFrequency(med.frequency).afternoon === "0" ? "" : parseFrequency(med.frequency).afternoon}
+                                                        onFocus={(e) => {
+                                                            setFocusedInput({ index, field: "afternoon" });
+                                                            if (parseFrequency(med.frequency).afternoon !== "0") e.target.select();
+                                                        }}
+                                                        onBlur={() => setFocusedInput(null)}
+                                                        onChange={(e) => {
+                                                            const val = e.target.value;
+                                                            const p = parseFrequency(med.frequency);
+                                                            const newFreq = serializeFrequency(p.morning, val, p.evening, p.night, p.food);
+                                                            updateMedicineRow(index, "frequency", newFreq);
+                                                        }}
+                                                    />
+                                                </div>
+                                                <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                                                    <span style={{ fontSize: "10px", color: "#8c8c8c" }}>E</span>
+                                                    <Input
+                                                        size="small"
+                                                        className="nav-input"
+                                                        style={{ width: "38px", textAlign: "center" }}
+                                                        placeholder="0"
+                                                        value={focusedInput?.index === index && focusedInput?.field === "evening" && parseFrequency(med.frequency).evening === "0" ? "" : parseFrequency(med.frequency).evening}
+                                                        onFocus={(e) => {
+                                                            setFocusedInput({ index, field: "evening" });
+                                                            if (parseFrequency(med.frequency).evening !== "0") e.target.select();
+                                                        }}
+                                                        onBlur={() => setFocusedInput(null)}
+                                                        onChange={(e) => {
+                                                            const val = e.target.value;
+                                                            const p = parseFrequency(med.frequency);
+                                                            const newFreq = serializeFrequency(p.morning, p.afternoon, val, p.night, p.food);
+                                                            updateMedicineRow(index, "frequency", newFreq);
+                                                        }}
+                                                    />
+                                                </div>
+                                                <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                                                    <span style={{ fontSize: "10px", color: "#8c8c8c" }}>N</span>
+                                                    <Input
+                                                        size="small"
+                                                        className="nav-input"
+                                                        style={{ width: "38px", textAlign: "center" }}
+                                                        placeholder="0"
+                                                        value={focusedInput?.index === index && focusedInput?.field === "night" && parseFrequency(med.frequency).night === "0" ? "" : parseFrequency(med.frequency).night}
+                                                        onFocus={(e) => {
+                                                            setFocusedInput({ index, field: "night" });
+                                                            if (parseFrequency(med.frequency).night !== "0") e.target.select();
+                                                        }}
+                                                        onBlur={() => setFocusedInput(null)}
+                                                        onChange={(e) => {
+                                                            const val = e.target.value;
+                                                            const p = parseFrequency(med.frequency);
+                                                            const newFreq = serializeFrequency(p.morning, p.afternoon, p.evening, val, p.food);
+                                                            updateMedicineRow(index, "frequency", newFreq);
+                                                        }}
+                                                    />
+                                                </div>
+                                                <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                                                    <span style={{ fontSize: "10px", color: "#8c8c8c" }}>Food</span>
+                                                    <Select
+                                                        size="small"
+                                                        className="nav-input"
+                                                        style={{ width: "85px" }}
+                                                        value={parseFrequency(med.frequency).food || "After Food"}
+                                                        onChange={(val) => {
+                                                            const p = parseFrequency(med.frequency);
+                                                            const newFreq = serializeFrequency(p.morning, p.afternoon, p.evening, p.night, val === "N/A" ? "" : val);
+                                                            updateMedicineRow(index, "frequency", newFreq);
+                                                        }}
+                                                    >
+                                                        <Option value="N/A">N/A</Option>
+                                                        <Option value="Before Food">Before</Option>
+                                                        <Option value="After Food">After</Option>
+                                                    </Select>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td style={{ padding: "6px", border: "1px solid #ddd" }}>
+                                            <div style={{ display: "flex", gap: "4px", alignItems: "center" }}>
+                                                <Input
+                                                    placeholder="5"
+                                                    className="nav-input"
+                                                    style={{ width: "45px", textAlign: "center" }}
+                                                    value={parseDuration(med.duration).value}
+                                                    onChange={(e) => {
+                                                        const val = e.target.value;
+                                                        const p = parseDuration(med.duration);
+                                                        const newDuration = serializeDuration(val, p.unit);
+                                                        updateMedicineRow(index, "duration", newDuration);
+                                                    }}
+                                                />
+                                                <Select
+                                                    className="nav-input"
+                                                    style={{ width: "75px" }}
+                                                    value={parseDuration(med.duration).unit || "Days"}
+                                                    onChange={(val) => {
+                                                        const p = parseDuration(med.duration);
+                                                        const newDuration = serializeDuration(p.value, val);
+                                                        updateMedicineRow(index, "duration", newDuration);
+                                                    }}
+                                                >
+                                                    <Option value="Days">Days</Option>
+                                                    <Option value="Hours">Hours</Option>
+                                                    <Option value="Weeks">Weeks</Option>
+                                                    <Option value="Months">Months</Option>
+                                                </Select>
+                                            </div>
+                                        </td>
+                                        <td style={{ padding: "6px", border: "1px solid #ddd", textAlign: "center" }}>
+                                            <Input
+                                                style={{ width: "45px", textAlign: "center" }}
+                                                value={calculateTotalQty(med.frequency, med.duration) || ""}
+                                                disabled
+                                            />
+                                        </td>
+                                        <td style={{ padding: "6px", border: "1px solid #ddd", textAlign: "center" }}>
+                                            {medicines.length > 1 && (
+                                                <Button
+                                                    danger
+                                                    size="small"
+                                                    icon={<DeleteOutlined />}
+                                                    onClick={() => removeMedicineRow(index)}
+                                                />
+                                            )}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+
+                        {/* Moved OTC / Supplements / Herbal field here */}
+                        <div style={{ marginTop: "16px" }}>
+                            <Form.Item label="OTC / Supplements / Herbal" name="otc">
+                                <TextArea rows={2} placeholder="Vitamins, supplements, herbal medicines..." className="nav-input" id="otc" />
+                            </Form.Item>
+                        </div>
+                    </SectionCard>
+
+                    {/* Lab Tests Card */}
+                    <SectionCard title="Lab Tests" color={COLORS.visit} icon="🧪">
+                        <Select
+                            mode="multiple"
+                            className="nav-input"
+                            style={{ width: "100%" }}
+                            placeholder="Select lab tests"
+                            value={labTestValues}
+                            onChange={(values, options) => {
+                                const formattedTests = Array.isArray(options) ? options.map(opt => ({
+                                    test_code: opt.value,
+                                    test_name: opt.children
+                                })) : [];
+                                setSelectedLabTests(formattedTests);
+                            }}
+                        >
+                            {labTests.map((test) => (
+                                <Option key={test.id} value={test.id}>
+                                    {test.name}
+                                </Option>
+                            ))}
+                        </Select>
+                    </SectionCard>
+
+                    {/* Advice & Referral Details */}
+                    <SectionCard title="Management Plan" color={COLORS.plan} icon="📋">
+                        <Row gutter={[16, 16]}>
+                            <Col span={12}>
+                                <Form.Item label="Diet Advice" name="diet_advice">
+                                    <TextArea rows={3} placeholder="Diet recommendations" className="nav-input" id="diet_advice" />
+                                </Form.Item>
+                            </Col>
+                            <Col span={12}>
+                                <Form.Item label="Rest Advice" name="rest_advice">
+                                    <TextArea rows={3} placeholder="Rest recommendations" className="nav-input" id="rest_advice" />
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                        <Row gutter={[16, 16]}>
+                            <Col span={12}>
+                                <Form.Item label="Next Visit Date" name="next_visit_date">
+                                    <DatePicker style={{ width: "100%" }} format="DD-MM-YYYY" className="nav-input" id="next_visit_date" />
+                                </Form.Item>
+                            </Col>
+                            <Col span={12}>
+                                <Form.Item label="Referral Details" name="referral">
+                                    <Input placeholder="Referred to: Dr. / Department / Hospital" className="nav-input" id="referral" />
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                    </SectionCard>
+                </div>
+            )
+        }
+    ];
 
     if (loading) {
         return (
-            <div
-                style={{
-                    display: "flex",
-                    justifyContent: "center",
-                    alignItems: "center",
-                    height: "100vh",
-                }}
-            >
+            <div style={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100vh" }}>
                 <Spin size="large" />
             </div>
         );
     }
 
     return (
-        <div className="container" style={{ marginTop: "0px" }}>
-            <h3 style={{ textAlign: "center", marginBottom: "10px", color: "#1f1f1fff" }}>
-                PRESCRIPTION ENTRY
+        <div className="container" style={{ marginTop: "10px", paddingBottom: "40px" }}>
+            <style>{`
+                .ant-tabs-nav-list .ant-tabs-tab-active .ant-tabs-tab-btn {
+                    color: #0D6E8A !important;
+                    font-weight: 700 !important;
+                }
+                .ant-tabs-nav-list .ant-tabs-tab-btn {
+                    font-family: 'DM Sans', sans-serif;
+                    font-size: 15px;
+                    color: #555;
+                }
+                .ant-tabs-ink-bar {
+                    background: #0D6E8A !important;
+                    height: 3px !important;
+                }
+                .ant-tabs-nav {
+                    margin-bottom: 20px !important;
+                }
+            `}</style>
+
+            <h3 style={{ textAlign: "center", marginBottom: "15px", color: "#1f1f1fff" }}>
+                PRESCRIPTION & PATIENT ENTRY
             </h3>
 
             {/* Patient Information Card */}
             <Card
-                title={<h4 style={{ color: "#b01c01ff" }}>Patient Information</h4>}
-                style={{ marginBottom: "10px" }}
+                title={<h4 style={{ color: "#b01c01ff", margin: 0 }}>Patient Information</h4>}
+                style={{ marginBottom: "15px" }}
                 extra={
-                    <>
-                        <Button
-                            type="primary"
-                            onClick={handleLastLabReportClick}
-                            style={{ marginRight: "8px" }}
-                        >
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                        <Button type="primary" onClick={handleLastLabReportClick}>
                             Lab Test Report
                         </Button>
-                        <Button
-                            type="primary"
-                            onClick={handleLastMedicineBillClick}
-                            style={{ marginRight: "8px" }}
-                        >
+                        <Button type="primary" onClick={handleLastMedicineBillClick}>
                             Medicines Bills List
                         </Button>
-                        <Button
-                            type="primary"
-                            onClick={fetchXrayList}
-                            style={{ marginRight: "8px" }}
-                        >
+                        <Button type="primary" onClick={fetchXrayList}>
                             Xray Report
                         </Button>
-                        <Button
-                            icon={<ReloadOutlined />}
-                            onClick={handleRefreshForm}
-                            style={{ marginRight: "8px" }}
-                            title="Shortcut: Alt + C"
-                        >
+                        <Button icon={<ReloadOutlined />} onClick={handleRefreshForm} title="Shortcut: Alt + C">
                             Clear Form (Alt+C)
                         </Button>
-                        <Button
-                            type="primary"
-                            icon={<HistoryOutlined />}
-                            onClick={() => { fetchPreviousHistory(); fetchMedicinesBills(); labBillList(); }}
-                            title="Shortcut: Alt + H"
-                        >
+                        <Button type="primary" icon={<HistoryOutlined />} onClick={() => { fetchPreviousHistory(); fetchMedicinesBills(); labBillList(); }} title="Shortcut: Alt + H">
                             Previous History (Alt+H)
                         </Button>
-                    </>
+                    </div>
                 }
             >
                 <Row gutter={[16, 16]}>
@@ -1228,441 +2577,12 @@ const DoctorPrescriptionEntry = () => {
                 </Row>
             </Card>
 
-            {/* Prescription Form */}
-            <Form form={form} layout="vertical" onFinish={handleSavePrescription}>
-                {/* Clinical Section */}
-                <Card title={<h5 style={{ color: "#b01c01ff" }}>Clinical Information</h5>} style={{ marginBottom: "10px" }}>
-                    <Row gutter={[16, 16]}>
-                        <Col span={8}>
-                            <Form.Item
-                                label={
-                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
-                                        <span>Symptoms</span>
-                                        <Button
-                                            type="text"
-                                            size="small"
-                                            icon={<AudioOutlined style={{ color: listeningField === "symptoms" ? "#ff4d4f" : "#1890ff" }} />}
-                                            onClick={() => handleListen("symptoms")}
-                                            className={listeningField === "symptoms" ? "listening-pulse" : ""}
-                                            title="Voice Dictation"
-                                            style={{ display: "flex", alignItems: "center" }}
-                                        >
-                                            {listeningField === "symptoms" ? <span style={{ color: "#ff4d4f", fontSize: "11px", marginLeft: "4px" }}>Listening...</span> : <span style={{ fontSize: "11px", marginLeft: "4px" }}>Dictate</span>}
-                                        </Button>
-                                    </div>
-                                }
-                                name="symptoms"
-                                rules={[{ required: true, message: "Please enter symptoms" }]}
-                            >
-                                <TextArea rows={4} placeholder="Enter symptoms" className="nav-input" />
-                            </Form.Item>
-                        </Col>
-                        <Col span={8}>
-                            <Form.Item
-                                label={
-                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
-                                        <span>HOPI</span>
-                                        <Button
-                                            type="text"
-                                            size="small"
-                                            icon={<AudioOutlined style={{ color: listeningField === "hopi" ? "#ff4d4f" : "#1890ff" }} />}
-                                            onClick={() => handleListen("hopi")}
-                                            className={listeningField === "hopi" ? "listening-pulse" : ""}
-                                            title="Voice Dictation"
-                                            style={{ display: "flex", alignItems: "center" }}
-                                        >
-                                            {listeningField === "hopi" ? <span style={{ color: "#ff4d4f", fontSize: "11px", marginLeft: "4px" }}>Listening...</span> : <span style={{ fontSize: "11px", marginLeft: "4px" }}>Dictate</span>}
-                                        </Button>
-                                    </div>
-                                }
-                                name="hopi"
-                            >
-                                <TextArea rows={4} placeholder="Enter History of Present Illness (HOPI)" className="nav-input" />
-                            </Form.Item>
-                        </Col>
-                        <Col span={8}>
-                            <Form.Item
-                                label={
-                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
-                                        <span>Diagnosis</span>
-                                        <Button
-                                            type="text"
-                                            size="small"
-                                            icon={<AudioOutlined style={{ color: listeningField === "diagnosis" ? "#ff4d4f" : "#1890ff" }} />}
-                                            onClick={() => handleListen("diagnosis")}
-                                            className={listeningField === "diagnosis" ? "listening-pulse" : ""}
-                                            title="Voice Dictation"
-                                            style={{ display: "flex", alignItems: "center" }}
-                                        >
-                                            {listeningField === "diagnosis" ? <span style={{ color: "#ff4d4f", fontSize: "11px", marginLeft: "4px" }}>Listening...</span> : <span style={{ fontSize: "11px", marginLeft: "4px" }}>Dictate</span>}
-                                        </Button>
-                                    </div>
-                                }
-                                name="diagnosis"
-                                rules={[{ required: true, message: "Please enter diagnosis" }]}
-                            >
-                                <TextArea rows={4} placeholder="Enter diagnosis" className="nav-input" />
-                            </Form.Item>
-                        </Col>
-                    </Row>
+            {/* Form & Tabs */}
+            <Form form={form} layout="vertical" preserve={true} onFinish={handleSavePrescription}>
+                <Tabs activeKey={activeTabKey} onChange={setActiveTabKey} items={tabItems} style={{ background: "#fff", padding: "16px", borderRadius: "8px", boxShadow: "0 2px 8px rgba(0,0,0,0.05)" }} />
 
-                    <Row gutter={16}>
-                        <Col span={6}>
-                            <Form.Item label="BP" name="bp">
-                                <Input placeholder="120/80" className="nav-input" />
-                            </Form.Item>
-                        </Col>
-                        <Col span={6}>
-                            <Form.Item label="Pulse" name="pulse">
-                                <Input placeholder="72" className="nav-input" />
-                            </Form.Item>
-                        </Col>
-                        <Col span={6}>
-                            <Form.Item label="Temperature" name="temperature">
-                                <Input placeholder="98.6°F" className="nav-input" />
-                            </Form.Item>
-                        </Col>
-                        <Col span={6}>
-                            <Form.Item label="Weight" name="weight">
-                                <Input placeholder="65 kg" className="nav-input" />
-                            </Form.Item>
-                        </Col>
-                    </Row>
-                </Card>
-
-                {/* Medicine Section */}
-                <Card
-                    title={<h5 style={{ color: "#b01c01ff" }}>Medicines (Rx)</h5>}
-                    style={{ marginBottom: "10px" }}
-                    extra={
-                        <Button
-                            type="dashed"
-                            style={{ color: "#b01c01ff", borderColor: "#b01c01ff" }}
-                            icon={<PlusOutlined />}
-                            onClick={addMedicineRow}
-                            title="Shortcut: Alt + A"
-                        >
-                            Add Medicine (Alt+A)
-                        </Button>
-                    }
-                >
-                    <table className="table table-bordered">
-                        <thead>
-                            <tr>
-                                <th>Medicine Name</th>
-                                <th>Dosage</th>
-                                <th>Frequency</th>
-                                <th>Duration</th>
-                                <th>Action</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {medicines.map((med, index) => (
-                                <tr key={index}>
-                                    <td>
-                                        <Select
-                                            showSearch
-                                            placeholder="Search medicine"
-                                            className="nav-input"
-                                            style={{ width: "100%", minWidth: "200px" }}
-                                            value={med.medicine_name || undefined}
-                                            onSearch={(value) => {
-                                                if (value && value !== med.medicine_name) {
-                                                    searchMedicine(value);
-                                                }
-                                            }}
-                                            onChange={(value, option) => {
-                                                const performUpdate = () => {
-                                                    setMedicines(prevMedicines => {
-                                                        const newMedicines = [...prevMedicines];
-                                                        newMedicines[index] = {
-                                                            ...newMedicines[index],
-                                                            medicine_name: value,
-                                                            medicine_code: option?.key || ""
-                                                        };
-                                                        return newMedicines;
-                                                    });
-                                                };
-
-                                                // Check for 0 or -1 stock
-                                                if (option?.qty !== undefined && option.qty <= 0) {
-                                                    Swal.fire({
-                                                        title: "Stock Alert",
-                                                        text: "this no stock are you proceed ?",
-                                                        icon: "warning",
-                                                        showCancelButton: true,
-                                                        confirmButtonColor: "#3085d6",
-                                                        cancelButtonColor: "#d33",
-                                                        confirmButtonText: "Yes, proceed",
-                                                        cancelButtonText: "Cancel"
-                                                    }).then((result) => {
-                                                        if (result.isConfirmed) {
-                                                            performUpdate();
-                                                        }
-                                                    });
-                                                } else {
-                                                    performUpdate();
-                                                }
-                                            }}
-                                            filterOption={false}
-                                        >
-                                            {medicineOptions.map((option) => (
-                                                <Option
-                                                    key={option.medicine_code}
-                                                    value={option.name}
-                                                    qty={option.qty}
-                                                >
-                                                    {option.name} {option.qty !== undefined ? `(Stock: ${option.qty})` : ""}
-                                                </Option>
-                                            ))}
-                                        </Select>
-                                    </td>
-                                    <td>
-                                        <Input
-                                            placeholder="500mg"
-                                            className="nav-input"
-                                            value={med.dosage}
-                                            onChange={(e) =>
-                                                updateMedicineRow(index, "dosage", e.target.value)
-                                            }
-                                        />
-                                    </td>
-                                    <td>
-                                        <div style={{ display: "flex", gap: "4px", alignItems: "center" }}>
-                                            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-                                                <span style={{ fontSize: "10px", color: "#8c8c8c" }}>M</span>
-                                                <Input
-                                                    size="small"
-                                                    className="nav-input"
-                                                    style={{ width: "45px", textAlign: "center" }}
-                                                    placeholder="0"
-                                                    value={focusedInput?.index === index && focusedInput?.field === "morning" && parseFrequency(med.frequency).morning === "0" ? "" : parseFrequency(med.frequency).morning}
-                                                    onFocus={(e) => {
-                                                        setFocusedInput({ index, field: "morning" });
-                                                        if (parseFrequency(med.frequency).morning !== "0") e.target.select();
-                                                    }}
-                                                    onBlur={() => setFocusedInput(null)}
-                                                    onChange={(e) => {
-                                                        const val = e.target.value;
-                                                        const p = parseFrequency(med.frequency);
-                                                        const newFreq = serializeFrequency(val, p.afternoon, p.evening, p.night, p.food);
-                                                        updateMedicineRow(index, "frequency", newFreq);
-                                                    }}
-                                                />
-                                            </div>
-                                            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-                                                <span style={{ fontSize: "10px", color: "#8c8c8c" }}>A</span>
-                                                <Input
-                                                    size="small"
-                                                    className="nav-input"
-                                                    style={{ width: "45px", textAlign: "center" }}
-                                                    placeholder="0"
-                                                    value={focusedInput?.index === index && focusedInput?.field === "afternoon" && parseFrequency(med.frequency).afternoon === "0" ? "" : parseFrequency(med.frequency).afternoon}
-                                                    onFocus={(e) => {
-                                                        setFocusedInput({ index, field: "afternoon" });
-                                                        if (parseFrequency(med.frequency).afternoon !== "0") e.target.select();
-                                                    }}
-                                                    onBlur={() => setFocusedInput(null)}
-                                                    onChange={(e) => {
-                                                        const val = e.target.value;
-                                                        const p = parseFrequency(med.frequency);
-                                                        const newFreq = serializeFrequency(p.morning, val, p.evening, p.night, p.food);
-                                                        updateMedicineRow(index, "frequency", newFreq);
-                                                    }}
-                                                />
-                                            </div>
-                                            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-                                                <span style={{ fontSize: "10px", color: "#8c8c8c" }}>E</span>
-                                                <Input
-                                                    size="small"
-                                                    className="nav-input"
-                                                    style={{ width: "45px", textAlign: "center" }}
-                                                    placeholder="0"
-                                                    value={focusedInput?.index === index && focusedInput?.field === "evening" && parseFrequency(med.frequency).evening === "0" ? "" : parseFrequency(med.frequency).evening}
-                                                    onFocus={(e) => {
-                                                        setFocusedInput({ index, field: "evening" });
-                                                        if (parseFrequency(med.frequency).evening !== "0") e.target.select();
-                                                    }}
-                                                    onBlur={() => setFocusedInput(null)}
-                                                    onChange={(e) => {
-                                                        const val = e.target.value;
-                                                        const p = parseFrequency(med.frequency);
-                                                        const newFreq = serializeFrequency(p.morning, p.afternoon, val, p.night, p.food);
-                                                        updateMedicineRow(index, "frequency", newFreq);
-                                                    }}
-                                                />
-                                            </div>
-                                            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-                                                <span style={{ fontSize: "10px", color: "#8c8c8c" }}>N</span>
-                                                <Input
-                                                    size="small"
-                                                    className="nav-input"
-                                                    style={{ width: "45px", textAlign: "center" }}
-                                                    placeholder="0"
-                                                    value={focusedInput?.index === index && focusedInput?.field === "night" && parseFrequency(med.frequency).night === "0" ? "" : parseFrequency(med.frequency).night}
-                                                    onFocus={(e) => {
-                                                        setFocusedInput({ index, field: "night" });
-                                                        if (parseFrequency(med.frequency).night !== "0") e.target.select();
-                                                    }}
-                                                    onBlur={() => setFocusedInput(null)}
-                                                    onChange={(e) => {
-                                                        const val = e.target.value;
-                                                        const p = parseFrequency(med.frequency);
-                                                        const newFreq = serializeFrequency(p.morning, p.afternoon, p.evening, val, p.food);
-                                                        updateMedicineRow(index, "frequency", newFreq);
-                                                    }}
-                                                />
-                                            </div>
-                                            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-                                                <span style={{ fontSize: "10px", color: "#8c8c8c" }}>Food</span>
-                                                <Select
-                                                    size="small"
-                                                    className="nav-input"
-                                                    style={{ width: "105px" }}
-                                                    value={parseFrequency(med.frequency).food || "After Food"}
-                                                    onChange={(val) => {
-                                                        const p = parseFrequency(med.frequency);
-                                                        const newFreq = serializeFrequency(p.morning, p.afternoon, p.evening, p.night, val === "N/A" ? "" : val);
-                                                        updateMedicineRow(index, "frequency", newFreq);
-                                                    }}
-                                                >
-                                                    <Option value="N/A">N/A</Option>
-                                                    <Option value="Before Food">Before</Option>
-                                                    <Option value="After Food">After</Option>
-                                                </Select>
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td>
-                                        <div style={{ display: "flex", gap: "4px", alignItems: "center" }}>
-                                            <Input
-                                                placeholder="5"
-                                                className="nav-input"
-                                                style={{ width: "60px", textAlign: "center" }}
-                                                value={parseDuration(med.duration).value}
-                                                onChange={(e) => {
-                                                    const val = e.target.value;
-                                                    const p = parseDuration(med.duration);
-                                                    const newDuration = serializeDuration(val, p.unit);
-                                                    updateMedicineRow(index, "duration", newDuration);
-                                                }}
-                                            />
-                                            <Select
-                                                className="nav-input"
-                                                style={{ width: "100px" }}
-                                                value={parseDuration(med.duration).unit || "Days"}
-                                                onChange={(val) => {
-                                                    const p = parseDuration(med.duration);
-                                                    const newDuration = serializeDuration(p.value, val);
-                                                    updateMedicineRow(index, "duration", newDuration);
-                                                }}
-                                            >
-                                                <Option value="Days">Days</Option>
-                                                <Option value="Hours">Hours</Option>
-                                                <Option value="Weeks">Weeks</Option>
-                                                <Option value="Months">Months</Option>
-                                            </Select>
-                                        </div>
-                                    </td>
-                                    <td>
-                                        {medicines.length > 1 && (
-                                            <Button
-                                                danger
-                                                size="small"
-                                                icon={<DeleteOutlined />}
-                                                onClick={() => removeMedicineRow(index)}
-                                            />
-                                        )}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </Card>
-
-                {/* Lab Tests Section */}
-                <Card title={<h5 style={{ color: "#b01c01ff" }}>Lab Tests</h5>} style={{ marginBottom: "10px" }}>
-                    <Select
-                        mode="multiple"
-                        className="nav-input"
-                        style={{ width: "100%" }}
-                        placeholder="Select lab tests"
-                        value={labTestValues}
-                        onChange={(values, options) => {
-                            const formattedTests = Array.isArray(options) ? options.map(opt => ({
-                                test_code: opt.value, // Now value is the ID
-                                test_name: opt.children // children is the Label/Name
-                            })) : [];
-                            setSelectedLabTests(formattedTests);
-                        }}
-                    >
-                        {labTests.map((test) => (
-                            <Option key={test.id} value={test.id}>
-                                {test.name}
-                            </Option>
-                        ))}
-                    </Select>
-                </Card>
-
-                {/* Advice Section */}
-                <Card title={<h5 style={{ color: "#b01c01ff" }}>Advice</h5>} style={{ marginBottom: "10px" }}>
-                    <Row gutter={[16, 16]}>
-                        <Col span={8}>
-                            <Form.Item
-                                label={
-                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
-                                        <span>Diet Advice</span>
-                                        <Button
-                                            type="text"
-                                            size="small"
-                                            icon={<AudioOutlined style={{ color: listeningField === "diet_advice" ? "#ff4d4f" : "#1890ff" }} />}
-                                            onClick={() => handleListen("diet_advice")}
-                                            className={listeningField === "diet_advice" ? "listening-pulse" : ""}
-                                            title="Voice Dictation"
-                                            style={{ display: "flex", alignItems: "center" }}
-                                        >
-                                            {listeningField === "diet_advice" ? <span style={{ color: "#ff4d4f", fontSize: "11px", marginLeft: "4px" }}>Listening...</span> : <span style={{ fontSize: "11px", marginLeft: "4px" }}>Dictate</span>}
-                                        </Button>
-                                    </div>
-                                }
-                                name="diet_advice"
-                            >
-                                <TextArea rows={3} placeholder="Diet recommendations" className="nav-input" />
-                            </Form.Item>
-                        </Col>
-                        <Col span={8}>
-                            <Form.Item
-                                label={
-                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
-                                        <span>Rest Advice</span>
-                                        <Button
-                                            type="text"
-                                            size="small"
-                                            icon={<AudioOutlined style={{ color: listeningField === "rest_advice" ? "#ff4d4f" : "#1890ff" }} />}
-                                            onClick={() => handleListen("rest_advice")}
-                                            className={listeningField === "rest_advice" ? "listening-pulse" : ""}
-                                            title="Voice Dictation"
-                                            style={{ display: "flex", alignItems: "center" }}
-                                        >
-                                            {listeningField === "rest_advice" ? <span style={{ color: "#ff4d4f", fontSize: "11px", marginLeft: "4px" }}>Listening...</span> : <span style={{ fontSize: "11px", marginLeft: "4px" }}>Dictate</span>}
-                                        </Button>
-                                    </div>
-                                }
-                                name="rest_advice"
-                            >
-                                <TextArea rows={3} placeholder="Rest recommendations" className="nav-input" />
-                            </Form.Item>
-                        </Col>
-                        <Col span={8}>
-                            <Form.Item label="Next Visit Date" name="next_visit_date">
-                                <DatePicker style={{ width: "100%" }} format="DD-MM-YYYY" className="nav-input" />
-                            </Form.Item>
-                        </Col>
-                    </Row>
-                </Card>
-
-                {/* Action Buttons */}
-                <Row gutter={[16, 16]} style={{ marginBottom: "20px" }}>
+                {/* Form Actions */}
+                <Row gutter={[16, 16]} style={{ marginTop: "20px" }}>
                     <Col span={8}>
                         <Button
                             type="primary"
@@ -1673,7 +2593,7 @@ const DoctorPrescriptionEntry = () => {
                             loading={loading}
                             title="Shortcut: Alt + S or F10"
                         >
-                            Save Prescription (Alt+S)
+                            Save Entry (Alt+S)
                         </Button>
                     </Col>
                     <Col span={8}>
@@ -1808,7 +2728,7 @@ const DoctorPrescriptionEntry = () => {
                                 <strong>Patient ID:</strong> {patient_id}
                             </Col>
                             <Col span={12} style={{ textAlign: 'right' }}>
-                                <strong>Doctor:</strong>{selectedRecord.doctor_name || doctorName}<br />
+                                <strong>Doctor:</strong> {selectedRecord.doctor_name || doctorName}<br />
                                 <strong>Date:</strong> {moment(selectedRecord.visit_date).format("DD-MM-YYYY hh:mm A")}<br />
                                 <strong>Visit ID:</strong> {selectedRecord.visit_id}
                             </Col>
@@ -1816,19 +2736,110 @@ const DoctorPrescriptionEntry = () => {
                         <hr style={{ marginBottom: '20px' }} />
 
                         <div style={{ marginBottom: '15px' }}>
-                            <strong>Clinical Findings:</strong><br />
-                            BP: {selectedRecord.bp || "N/A"} | Pulse: {selectedRecord.pulse || "N/A"} | Temp: {selectedRecord.temperature || "N/A"} | Weight: {selectedRecord.weight || "N/A"}
+                            <strong>Clinical Findings (Vitals):</strong><br />
+                            BP: {selectedRecord.bp_systolic ? `${selectedRecord.bp_systolic}/${selectedRecord.bp_diastolic}` : selectedRecord.bp || "N/A"} mmHg | Pulse: {selectedRecord.pulse || "N/A"} bpm | SpO2: {selectedRecord.spo2 ? `${selectedRecord.spo2}%` : "N/A"} | Temp: {selectedRecord.temperature || "N/A"} | Weight: {selectedRecord.weight || "N/A"} kg | Height: {selectedRecord.height ? `${selectedRecord.height} cm` : "N/A"} | BMI: {selectedRecord.bmi || "N/A"}
                         </div>
 
-                        <div style={{ marginBottom: '15px' }}>
-                            <strong>Symptoms:</strong><br />
-                            <p style={{ whiteSpace: 'pre-line', marginBottom: 0 }}>{selectedRecord.symptoms || "N/A"}</p>
-                        </div>
+                        {/* Allergies & Medical History */}
+                        {((selectedRecord.allergies && selectedRecord.allergies.length > 0) || selectedRecord.allergy_notes || selectedRecord.pmh || selectedRecord.surgical || selectedRecord.family || selectedRecord.immunization || selectedRecord.menstrual) && (
+                            <div style={{ marginBottom: '15px' }}>
+                                <strong>Allergies & Medical History:</strong><br />
+                                <div style={{ paddingLeft: '15px', marginTop: '3px' }}>
+                                    {selectedRecord.allergies && selectedRecord.allergies.length > 0 && (
+                                        <div><strong>Allergies:</strong> {Array.isArray(selectedRecord.allergies) ? selectedRecord.allergies.join(", ") : selectedRecord.allergies}</div>
+                                    )}
+                                    {selectedRecord.allergy_notes && (
+                                        <div><strong>Reaction Details:</strong> {selectedRecord.allergy_notes}</div>
+                                    )}
+                                    {selectedRecord.pmh && (
+                                        <div><strong>Past Medical History:</strong> {selectedRecord.pmh}</div>
+                                    )}
+                                    {selectedRecord.surgical && (
+                                        <div><strong>Surgical History:</strong> {selectedRecord.surgical}</div>
+                                    )}
+                                    {selectedRecord.family && (
+                                        <div><strong>Family History:</strong> {selectedRecord.family}</div>
+                                    )}
+                                    {selectedRecord.immunization && (
+                                        <div><strong>Immunization:</strong> {selectedRecord.immunization}</div>
+                                    )}
+                                    {selectedRecord.menstrual && (
+                                        <div><strong>Menstrual / Obstetric:</strong> {selectedRecord.menstrual}</div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
 
-                        <div style={{ marginBottom: '15px' }}>
-                            <strong>Diagnosis:</strong><br />
-                            <p style={{ whiteSpace: 'pre-line', marginBottom: 0 }}>{selectedRecord.diagnosis || "N/A"}</p>
-                        </div>
+                        {/* Social History */}
+                        {(selectedRecord.smoking || selectedRecord.alcohol || selectedRecord.tobacco || selectedRecord.occupation) && (
+                            <div style={{ marginBottom: '15px' }}>
+                                <strong>Social History:</strong><br />
+                                <div style={{ paddingLeft: '15px', marginTop: '3px' }}>
+                                    {[
+                                        selectedRecord.smoking ? `Smoking: ${selectedRecord.smoking}${selectedRecord.smoking_packs ? ` (${selectedRecord.smoking_packs} pack-years)` : ""}` : null,
+                                        selectedRecord.alcohol ? `Alcohol Use: ${selectedRecord.alcohol}` : null,
+                                        selectedRecord.tobacco ? `Tobacco/Substance: ${selectedRecord.tobacco}` : null,
+                                        selectedRecord.occupation ? `Occupation: ${selectedRecord.occupation}` : null
+                                    ].filter(Boolean).join(" | ")}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Clinical Examination & History */}
+                        {(selectedRecord.symptoms || selectedRecord.hopi || selectedRecord.general_examination) && (
+                            <div style={{ marginBottom: '15px' }}>
+                                <strong>Clinical Examination & History:</strong><br />
+                                <div style={{ paddingLeft: '15px', marginTop: '3px' }}>
+                                    {selectedRecord.symptoms && (
+                                        <div><strong>Symptoms:</strong> {selectedRecord.symptoms}</div>
+                                    )}
+                                    {selectedRecord.hopi && (
+                                        <div><strong>HOPI:</strong> {selectedRecord.hopi}</div>
+                                    )}
+                                    {selectedRecord.general_examination && (
+                                        <div><strong>General Examination:</strong> {selectedRecord.general_examination}</div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Systemic Examination */}
+                        {(selectedRecord.respiratory || selectedRecord.cvs || selectedRecord.cns || selectedRecord.pa || selectedRecord.systemic_others) && (
+                            <div style={{ marginBottom: '15px' }}>
+                                <strong>Systemic Examination:</strong><br />
+                                <div style={{ paddingLeft: '15px', marginTop: '3px' }}>
+                                    {selectedRecord.respiratory && (
+                                        <div><strong>Respiratory System:</strong> {selectedRecord.respiratory}</div>
+                                    )}
+                                    {selectedRecord.cvs && (
+                                        <div><strong>Cardiovascular System:</strong> {selectedRecord.cvs}</div>
+                                    )}
+                                    {selectedRecord.cns && (
+                                        <div><strong>Nervous System (CNS):</strong> {selectedRecord.cns}</div>
+                                    )}
+                                    {selectedRecord.pa && (
+                                        <div><strong>Per Abdomen (P/A):</strong> {selectedRecord.pa}</div>
+                                    )}
+                                    {selectedRecord.systemic_others && (
+                                        <div><strong>Other Systemic Exam:</strong> {selectedRecord.systemic_others}</div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
+                        {selectedRecord.diagnosis && (
+                            <div style={{ marginBottom: '15px' }}>
+                                <strong>Provisional Diagnosis:</strong><br />
+                                <p style={{ whiteSpace: 'pre-line', marginBottom: 0, paddingLeft: '15px' }}>{selectedRecord.diagnosis}</p>
+                            </div>
+                        )}
+
+                        {selectedRecord.casuality_notes && (
+                            <div style={{ marginBottom: '15px' }}>
+                                <strong>Casualty / Emergency Notes:</strong><br />
+                                <p style={{ whiteSpace: 'pre-line', marginBottom: 0, paddingLeft: '15px' }}>{selectedRecord.casuality_notes}</p>
+                            </div>
+                        )}
                         <hr style={{ margin: '15px 0' }} />
 
                         <div style={{ marginBottom: '15px' }}>
@@ -1841,7 +2852,8 @@ const DoctorPrescriptionEntry = () => {
                                             <th style={{ width: '40%' }}>Medicine Name</th>
                                             <th style={{ width: '15%' }}>Dosage</th>
                                             <th style={{ width: '20%' }}>Frequency</th>
-                                            <th style={{ width: '20%' }}>Duration</th>
+                                            <th style={{ width: '10%' }}>Duration</th>
+                                            <th style={{ width: '10%' }}>Qty</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -1852,6 +2864,7 @@ const DoctorPrescriptionEntry = () => {
                                                 <td>{med.dosage}</td>
                                                 <td>{med.frequency}</td>
                                                 <td>{med.duration}</td>
+                                                <td>{med.total_qty || calculateTotalQty(med.frequency, med.duration) || "-"}</td>
                                             </tr>
                                         ))}
                                     </tbody>
@@ -1860,18 +2873,25 @@ const DoctorPrescriptionEntry = () => {
                         </div>
                         <hr style={{ margin: '15px 0' }} />
 
-                        {selectedRecord.lab_tests && selectedRecord.lab_tests.length > 0 && (
-                            <>
-                                <div style={{ marginBottom: '15px' }}>
-                                    <strong>Lab Tests:</strong><br />
-                                    <ul style={{ paddingLeft: '20px', marginBottom: 0 }}>
-                                        {selectedRecord.lab_tests.map((test, i) => (
-                                            <li key={i}>{typeof test === 'string' ? test : (test.test_name || test.name || "Unknown")}</li>
-                                        ))}
-                                    </ul>
-                                </div>
+                        {selectedRecord.otc && (
+                            <div style={{ marginBottom: '15px' }}>
+                                <strong>OTC / Supplements / Herbal:</strong><br />
+                                <p style={{ whiteSpace: 'pre-line', marginTop: "5px", padding: "10px", background: "#f9f9f9", borderRadius: "4px" }}>
+                                    {selectedRecord.otc}
+                                </p>
                                 <hr style={{ margin: '15px 0' }} />
-                            </>
+                            </div>
+                        )}
+
+                        {selectedRecord.lab_tests && selectedRecord.lab_tests.length > 0 && (
+                            <div style={{ marginBottom: '15px' }}>
+                                <strong>Lab Tests:</strong><br />
+                                <ul style={{ paddingLeft: '20px', marginBottom: 0 }}>
+                                    {selectedRecord.lab_tests.map((test, i) => (
+                                        <li key={i}>{typeof test === 'string' ? test : (test.test_name || test.name || "Unknown")}</li>
+                                    ))}
+                                </ul>
+                            </div>
                         )}
 
                         <div style={{ marginBottom: '30px' }}>
@@ -1917,8 +2937,6 @@ const DoctorPrescriptionEntry = () => {
                                     size="small"
                                     style={{ backgroundColor: '#20c997', borderColor: '#20c997', marginRight: '8px' }}
                                     onClick={() => {
-                                        // Handle view lab report
-                                        //message.info(`Viewing lab report for ${record.lab_report_id}`);
                                         window.open(`${PUBLIC_URL}/total_lab_print/${record.lab_report_id}`, '_blank');
                                     }}
                                 >
@@ -1929,8 +2947,6 @@ const DoctorPrescriptionEntry = () => {
                                     size="small"
                                     style={{ backgroundColor: '#20c997', borderColor: '#20c997' }}
                                     onClick={() => {
-                                        // Handle view demo report
-                                        // message.info(`Viewing demo report for ${record.lab_report_id}`);
                                         window.open(`${PUBLIC_URL}/demo_print/${record.lab_report_id}`, '_blank');
                                     }}
                                 >
@@ -1942,6 +2958,7 @@ const DoctorPrescriptionEntry = () => {
                 </AntTable>
             </Modal>
 
+            {/* Medicines Bills Modal */}
             <Modal
                 title="Medicines Bills List"
                 open={billsModal}
@@ -1967,11 +2984,7 @@ const DoctorPrescriptionEntry = () => {
                             <Button
                                 type="primary"
                                 size="small"
-                                onClick={() => {
-                                    // setBillData(record);
-                                    handleViewBill(record.id);
-                                    setShowModal(true);
-                                }}
+                                onClick={() => handleViewBill(record.id, 1)}
                             >
                                 View
                             </Button>
@@ -1985,7 +2998,7 @@ const DoctorPrescriptionEntry = () => {
                     show={showModal}
                     onHide={() => setShowModal(false)}
                     data={billData}
-                    handleInvoiceMedicines={handleInvoiceMedicines}
+                    handleInvoiceMedicines={() => { }}
                 />
             )}
 
@@ -2028,7 +3041,7 @@ const DoctorPrescriptionEntry = () => {
                 </AntTable>
             </Modal>
 
-            {/* Xray Notes Modal ("All Notes") */}
+            {/* Xray Notes Modal */}
             <Modal
                 title="All Notes"
                 open={xrayNotesModal}

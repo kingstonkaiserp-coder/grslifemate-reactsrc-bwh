@@ -456,6 +456,41 @@ const handleViewBill = (invoice_no) => {
 
 
 
+  const parseFrequencyToDailyDose = (freqStr) => {
+    if (!freqStr) return 1;
+    let cleaned = freqStr.toLowerCase();
+    cleaned = cleaned.replace(/\(.*?\)/g, ''); // Remove parentheses like (After Food)
+    cleaned = cleaned.replace(/before food|after food/g, '');
+    cleaned = cleaned.replace(/[\/\+\s]+/g, '-');
+    const parts = cleaned.split('-').filter(p => p !== '');
+    let totalDose = 0;
+    let parsedAtLeastOne = false;
+    for (const part of parts) {
+      const val = parseFloat(part);
+      if (!isNaN(val)) {
+        totalDose += val;
+        parsedAtLeastOne = true;
+      }
+    }
+    return parsedAtLeastOne ? totalDose : 1;
+  };
+
+  const parseDurationToDays = (durationStr) => {
+    if (!durationStr) return 1;
+    const cleaned = durationStr.toLowerCase().trim();
+    const match = cleaned.match(/^(\d+(?:\.\d+)?)\s*(.*)$/);
+    if (!match) return 1;
+    const val = parseFloat(match[1]);
+    if (isNaN(val)) return 1;
+    const unit = match[2];
+    if (unit.startsWith('week')) {
+      return val * 7;
+    } else if (unit.startsWith('month')) {
+      return val * 30;
+    }
+    return val;
+  };
+
 const handleMedicinesPrescription = async (selectedOption) => {
 
     console.log('selectedOption', selectedOption);
@@ -466,15 +501,17 @@ const handleMedicinesPrescription = async (selectedOption) => {
         const parsedObj = typeof selectedOption.medicines === 'string' ? JSON.parse(selectedOption.medicines) : selectedOption.medicines;
         medicinesArray = parsedObj.map(m => ({
           label: m.medicine_name,
-          value: m.medicine_code
+          value: m.medicine_code,
+          total_qty: m.total_qty
         }));
       }
 
       // Run second API one by one
       for (const med of medicinesArray) {
+        const qty = parseInt(med.total_qty) || 1;
         const data = {
           med_id: med.value,
-          med_quan: 1,
+          med_quan: qty,
           location: location?.value,
         };
 
@@ -505,7 +542,7 @@ const handleMedicinesPrescription = async (selectedOption) => {
               return sum + (isNaN(qty) ? 0 : qty);
             }, 0);
 
-            add_item_list_new_list(total_quantity, 1, med.value, med.label);
+            add_item_list_new_list(total_quantity, qty, med.value, med.label);
 
             setDoctorVisitId([...doctorVisitId, selectedOption.doc_visit_id]);
 
@@ -2224,18 +2261,25 @@ const handleShortKeys = () => {
                     <th>Dosage</th>
                     <th>Frequency</th>
                     <th>Duration</th>
+                    <th>Qty</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {(typeof selectedPrescription.medicines === 'string' ? JSON.parse(selectedPrescription.medicines) : selectedPrescription.medicines).map((med, idx) => (
-                    <tr key={idx}>
-                      <td>{idx + 1}</td>
-                      <td className="text-start">{med.medicine_name}</td>
-                      <td>{med.dosage || "N/A"}</td>
-                      <td>{med.frequency || "N/A"}</td>
-                      <td>{med.duration || "N/A"}</td>
-                    </tr>
-                  ))}
+                  {(typeof selectedPrescription.medicines === 'string' ? JSON.parse(selectedPrescription.medicines) : selectedPrescription.medicines).map((med, idx) => {
+                    const freqDose = parseFrequencyToDailyDose(med.frequency);
+                    const durationDays = parseDurationToDays(med.duration);
+                    const calculatedQty = Math.ceil(freqDose * durationDays);
+                    return (
+                      <tr key={idx}>
+                        <td>{idx + 1}</td>
+                        <td className="text-start">{med.medicine_name}</td>
+                        <td>{med.dosage || "N/A"}</td>
+                        <td>{med.frequency || "N/A"}</td>
+                        <td>{med.duration || "N/A"}</td>
+                        <td>{calculatedQty > 0 ? calculatedQty : 1}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </Table>
             </>
