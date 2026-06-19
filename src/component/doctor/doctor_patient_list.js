@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Input, Button, Modal, message, Row, Col, Spin, Tag } from "antd";
+import { Input, Button, Modal, message, Row, Col, Spin, Tag, Checkbox } from "antd";
 import Table from "react-bootstrap/Table";
 import axios from "axios";
 import moment from "moment";
@@ -18,6 +18,7 @@ const DoctorPatientList = () => {
     const [filteredPatients, setFilteredPatients] = useState([]);
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize] = useState(15);
+    const [showAllPatients, setShowAllPatients] = useState(false);
 
     const doctorId = localStorage.getItem("emp_id");
     // const doctorId = 'SuperUser';
@@ -25,30 +26,42 @@ const DoctorPatientList = () => {
     const doctorName = localStorage.getItem("name");
 
     // Fetch assigned patients
-    const fetchAssignedPatients = async () => {
+    const fetchAssignedPatients = async (showAll = showAllPatients) => {
         try {
             setLoading(true);
+            const endpoint = showAll
+                ? `/doctor/assigned_patients_all/${doctorName}`
+                : `/doctor/assigned_patients/${doctorName}`;
             const res = await axios.get(
-                `${NODE_BASE_URL}/doctor/assigned_patients/${doctorName}`
+                `${NODE_BASE_URL}${endpoint}`
             );
             setPatients(res.data.patients || []);
         } catch (error) {
-            message.error("Failed to load assigned patients");
+            message.error(showAll ? "Failed to load all patients" : "Failed to load assigned patients");
             console.error(error);
         } finally {
             setLoading(false);
         }
     };
 
+    const handleCheckboxChange = (e) => {
+        const checked = e.target.checked;
+        setShowAllPatients(checked);
+        fetchAssignedPatients(checked);
+    };
+
     const handleSearch = async () => {
         try {
             setLoading(true);
+            const endpoint = showAllPatients
+                ? "/doctor/assigned_patients_all_search"
+                : "/doctor/assigned_patients_search";
             const res = await axios.post(
-                `${NODE_BASE_URL}/doctor/assigned_patients_search`, { search_data: searchText, doctor_id: doctorId }
+                `${NODE_BASE_URL}${endpoint}`, { search_data: searchText, doctor_id: doctorId }
             );
             setPatients(res.data.patients || []);
         } catch (error) {
-            message.error("Failed to load assigned patients");
+            message.error("Failed to search patients");
             console.error(error);
         } finally {
             setLoading(false);
@@ -119,7 +132,7 @@ const DoctorPatientList = () => {
                     marginTop: "10px",
                 }}
             >
-                MY PATIENTS - Dr. {doctorName}
+                {showAllPatients ? "ALL PATIENTS" : `MY PATIENTS - ${doctorName}`}
             </h3>
 
             <Row gutter={[16, 16]} style={{ marginBottom: "20px" }}>
@@ -138,7 +151,14 @@ const DoctorPatientList = () => {
                     </Input.Group>
                 </Col>
 
-                <Col xs={8} sm={6} md={14} lg={16} xl={16} style={{ textAlign: "right" }}>
+                <Col xs={8} sm={6} md={14} lg={16} xl={16} style={{ textAlign: "right", display: "flex", justifyContent: "flex-end", alignItems: "center", gap: "15px" }}>
+                    <Checkbox
+                        checked={showAllPatients}
+                        onChange={handleCheckboxChange}
+                        style={{ fontWeight: "bold" }}
+                    >
+                        Show All Patients
+                    </Checkbox>
                     <Button
                         type="primary"
                         onClick={() => {

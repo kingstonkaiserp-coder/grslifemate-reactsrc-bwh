@@ -38,7 +38,7 @@ const { Option } = Select;
 
 // Frequency and duration helpers
 const parseFrequency = (freqStr) => {
-    const result = { morning: "", afternoon: "", evening: "", night: "", food: "After Food" };
+    const result = { morning: "", afternoon: "", evening: "", night: "", food: "N/A" };
     if (!freqStr) return result;
 
     let cleanedStr = freqStr;
@@ -49,7 +49,7 @@ const parseFrequency = (freqStr) => {
         result.food = "After Food";
         cleanedStr = freqStr.replace(/\(?after food\)?/gi, "").trim();
     } else {
-        result.food = "After Food";
+        result.food = "N/A";
     }
 
     let standardized = cleanedStr.replace(/\s*([-+/])\s*/g, "$1");
@@ -264,6 +264,9 @@ const DoctorPrescriptionEntry = () => {
     const [labTests, setLabTests] = useState([]);
     const [selectedLabTests, setSelectedLabTests] = useState([]);
     const [focusedInput, setFocusedInput] = useState(null);
+    const [referringDoctors, setReferringDoctors] = useState([]);
+    const [department, setDepartment] = useState([]);
+    const [patientCategory, setPatientCategory] = useState([]);
 
     const labTestValues = React.useMemo(() => {
         return selectedLabTests.map(test => typeof test === 'string' ? test : (test.test_code || test.id));
@@ -300,6 +303,86 @@ const DoctorPrescriptionEntry = () => {
     // Watch Vitals for BMI
     const weightVal = Form.useWatch("weight", form);
     const heightVal = Form.useWatch("height", form);
+    const referralSelectVal = Form.useWatch("referral_select", form);
+
+    // Watch Vitals for Highlight
+    const bpSystolicVal = Form.useWatch("bp_systolic", form);
+    const bpDiastolicVal = Form.useWatch("bp_diastolic", form);
+    const pulseVal = Form.useWatch("pulse", form);
+    const spo2Val = Form.useWatch("spo2", form);
+    const tempVal = Form.useWatch("temperature", form);
+
+    const getBPSysStatus = () => {
+        const val = parseFloat(bpSystolicVal);
+        if (!isNaN(val)) {
+            if (val <= 90 || val >= 160) return "error";
+        }
+        return undefined;
+    };
+
+    const getBPDiaStatus = () => {
+        const val = parseFloat(bpDiastolicVal);
+        if (!isNaN(val)) {
+            if (val <= 60 || val >= 90) return "error";
+        }
+        return undefined;
+    };
+
+    const getPulseStatus = () => {
+        const val = parseFloat(pulseVal);
+        if (!isNaN(val)) {
+            if (val < 60 || val > 100) return "error";
+        }
+        return undefined;
+    };
+
+    const getSpo2Status = () => {
+        const val = parseFloat(spo2Val);
+        if (!isNaN(val)) {
+            if (val <= 90) return "error";
+            if (val <= 96) return "warning";
+        }
+        return undefined;
+    };
+
+    const getTempStatus = () => {
+        const val = parseFloat(tempVal);
+        if (!isNaN(val)) {
+            if (val >= 100) return "error";
+        }
+        return undefined;
+    };
+
+    const getBPSysStyle = () => {
+        const status = getBPSysStatus();
+        if (status === "error") return { backgroundColor: "#fff1f0" };
+        return {};
+    };
+
+    const getBPDiaStyle = () => {
+        const status = getBPDiaStatus();
+        if (status === "error") return { backgroundColor: "#fff1f0" };
+        return {};
+    };
+
+    const getPulseStyle = () => {
+        const status = getPulseStatus();
+        if (status === "error") return { backgroundColor: "#fff1f0" };
+        return {};
+    };
+
+    const getSpo2Style = () => {
+        const status = getSpo2Status();
+        if (status === "error") return { backgroundColor: "#fff1f0" };
+        if (status === "warning") return { backgroundColor: "#fffbe6" };
+        return {};
+    };
+
+    const getTempStyle = () => {
+        const status = getTempStatus();
+        if (status === "error") return { backgroundColor: "#fff1f0" };
+        return {};
+    };
 
     useEffect(() => {
         const w = parseFloat(weightVal);
@@ -392,10 +475,28 @@ const DoctorPrescriptionEntry = () => {
             if (res.data.masterData) {
                 setMedicineOptions(res.data.masterData.allMedicines || []);
                 setLabTests(res.data.masterData.allLabTests || []);
+                setReferringDoctors(res.data.masterData.referringDoctors || []);
             }
+
+            setDepartment(res.data.department);
+            setPatientCategory(res.data.patient_cat);
 
             if (res.data.prescription) {
                 const prescription = res.data.prescription;
+                const pCat = res.data.patient?.patient_category;
+                const parsedCategory = pCat ? String(pCat) : undefined;
+
+                const refDocs = res.data.masterData?.referringDoctors || [];
+                let refSelect = undefined;
+                if (prescription.referral) {
+                    if (prescription.referral === "N/A") {
+                        refSelect = "N/A";
+                    } else {
+                        const isKnownDoc = refDocs.some(d => d.name === prescription.referral);
+                        refSelect = isKnownDoc ? prescription.referral : "Others";
+                    }
+                }
+
                 form.setFieldsValue({
                     symptoms: prescription.symptoms,
                     hopi: prescription.hopi,
@@ -409,11 +510,11 @@ const DoctorPrescriptionEntry = () => {
                     next_visit_date: prescription.next_visit_date
                         ? moment(prescription.next_visit_date)
                         : null,
-                    visit_time: prescription.visit_time,
-                    visit_type: prescription.visit_type,
-                    department: prescription.department,
-                    reg_no: prescription.reg_no,
-                    referring_doctor: prescription.referring_doctor,
+                    visit_time: prescription.visit_time || (res.data.patient?.visit_date ? moment(res.data.patient.visit_date).format("HH:mm") : moment().format("HH:mm")),
+                    visit_type: prescription.visit_type ? String(prescription.visit_type) : parsedCategory,
+                    department: prescription.department || res.data.patient?.department,
+                    reg_no: prescription.reg_no || res.data.patient?.patient_id,
+                    referring_doctor: prescription.referring_doctor || res.data.patient?.cosulting_doctor,
                     bp_systolic: prescription.bp_systolic,
                     bp_diastolic: prescription.bp_diastolic,
                     spo2: prescription.spo2,
@@ -438,6 +539,7 @@ const DoctorPrescriptionEntry = () => {
                     pa: prescription.pa,
                     systemic_others: prescription.systemic_others,
                     casuality_notes: prescription.casuality_notes,
+                    referral_select: refSelect,
                     referral: prescription.referral
                 });
 
@@ -451,8 +553,17 @@ const DoctorPrescriptionEntry = () => {
                     setAllergies(prescription.allergies);
                 }
             } else {
+                const pCat = res.data.patient?.patient_category;
+                const parsedCategory = pCat ? String(pCat) : undefined;
+
                 form.setFieldsValue({
-                    visit_time: moment().format("HH:mm")
+                    visit_time: res.data.patient?.visit_date ? moment(res.data.patient.visit_date).format("HH:mm") : moment().format("HH:mm"),
+                    visit_type: parsedCategory,
+                    department: res.data.patient?.department,
+                    reg_no: res.data.patient?.patient_id,
+                    referring_doctor: res.data.patient?.cosulting_doctor || "",
+                    referral_select: undefined,
+                    referral: "",
                 });
             }
         } catch (error) {
@@ -653,9 +764,25 @@ const DoctorPrescriptionEntry = () => {
         ]);
         setSelectedLabTests([]);
         setAllergies([]);
-        form.setFieldsValue({
-            visit_time: moment().format("HH:mm")
-        });
+        if (patientInfo) {
+            const pCat = patientInfo.patient_category;
+            const parsedCategory = pCat ? String(pCat) : undefined;
+            form.setFieldsValue({
+                visit_time: patientInfo.visit_date ? moment(patientInfo.visit_date).format("HH:mm") : moment().format("HH:mm"),
+                visit_type: parsedCategory,
+                department: patientInfo.department,
+                reg_no: patientInfo.patient_id,
+                referring_doctor: patientInfo.cosulting_doctor || "",
+                referral_select: undefined,
+                referral: "",
+            });
+        } else {
+            form.setFieldsValue({
+                visit_time: moment().format("HH:mm"),
+                referral_select: undefined,
+                referral: "",
+            });
+        }
         message.success("Form cleared for new entry");
     };
 
@@ -1208,7 +1335,7 @@ const DoctorPrescriptionEntry = () => {
             if (values.casuality_notes) {
                 yPos = checkPageBreak(yPos, 15);
                 doc.setFont("helvetica", "bold");
-                doc.text("Casualty / Emergency Notes:", 10, yPos);
+                doc.text("Notes:", 10, yPos);
                 yPos += 6;
                 doc.setFont("helvetica", "normal");
                 const casLines = doc.splitTextToSize(values.casuality_notes, 175);
@@ -1275,7 +1402,7 @@ const DoctorPrescriptionEntry = () => {
             if (selectedLabTests.length > 0) {
                 yPos = checkPageBreak(yPos, 10);
                 doc.setFont("helvetica", "bold");
-                doc.text("Lab Tests:", 10, yPos);
+                doc.text("Diagnostics:", 10, yPos);
                 yPos += 6;
                 doc.setFont("helvetica", "normal");
                 selectedLabTests.forEach((test) => {
@@ -1295,7 +1422,7 @@ const DoctorPrescriptionEntry = () => {
                 yPos += 6;
                 doc.setFont("helvetica", "normal");
                 if (values.diet_advice) {
-                    const dietText = doc.splitTextToSize(`Diet: ${values.diet_advice}`, 180);
+                    const dietText = doc.splitTextToSize(`Advice: ${values.diet_advice}`, 180);
                     dietText.forEach(line => {
                         yPos = checkPageBreak(yPos, 5);
                         doc.text(line, 15, yPos);
@@ -1635,7 +1762,7 @@ const DoctorPrescriptionEntry = () => {
             if (record.casuality_notes) {
                 yPos = checkPageBreak(yPos, 15);
                 doc.setFont("helvetica", "bold");
-                doc.text("Casualty / Emergency Notes:", 10, yPos);
+                doc.text("Notes:", 10, yPos);
                 yPos += 6;
                 doc.setFont("helvetica", "normal");
                 const casLines = doc.splitTextToSize(record.casuality_notes, 175);
@@ -1707,7 +1834,7 @@ const DoctorPrescriptionEntry = () => {
             if (record.lab_tests && record.lab_tests.length > 0) {
                 yPos = checkPageBreak(yPos, 10);
                 doc.setFont("helvetica", "bold");
-                doc.text("Lab Tests:", 10, yPos);
+                doc.text("Diagnostics:", 10, yPos);
                 yPos += 6;
                 doc.setFont("helvetica", "normal");
                 record.lab_tests.forEach((test) => {
@@ -1727,7 +1854,7 @@ const DoctorPrescriptionEntry = () => {
                 yPos += 6;
                 doc.setFont("helvetica", "normal");
                 if (record.diet_advice) {
-                    const dietText = doc.splitTextToSize(`Diet: ${record.diet_advice}`, 180);
+                    const dietText = doc.splitTextToSize(`Advice: ${record.diet_advice}`, 180);
                     dietText.forEach(line => {
                         yPos = checkPageBreak(yPos, 5);
                         doc.text(line, 15, yPos);
@@ -1785,59 +1912,64 @@ const DoctorPrescriptionEntry = () => {
                 <div style={{ padding: "12px 0" }}>
                     <SectionCard title="Visit Information" color={COLORS.visit} icon="📅">
                         <Row gutter={[16, 16]}>
-                            <Col span={8}>
+                            <Col span={6}>
                                 <Form.Item label="Visit Time" name="visit_time">
-                                    <Input type="time" className="nav-input" id="visit_time" />
+                                    <Input type="time" className="nav-input" id="visit_time" disabled />
                                 </Form.Item>
                             </Col>
-                            <Col span={8}>
+                            <Col span={6}>
                                 <Form.Item label="Visit Type" name="visit_type">
                                     <Select className="nav-input" placeholder="Select visit type" id="visit_type">
-                                        <Option value="OPD">OPD</Option>
-                                        <Option value="IPD">IPD</Option>
-                                        <Option value="Emergency / Casualty">Emergency / Casualty</Option>
-                                        <Option value="ICU">ICU</Option>
-                                        <Option value="Day Care">Day Care</Option>
-                                        <Option value="Teleconsultation">Teleconsultation</Option>
+                                        {patientCategory?.map((department) => (
+                                            <Option key={department.id} value={String(department.id)}>
+                                                {department.category_name}
+                                            </Option>
+                                        ))}
                                     </Select>
                                 </Form.Item>
                             </Col>
-                            <Col span={8}>
+                            <Col span={6}>
                                 <Form.Item label="Department / Specialty" name="department">
                                     <Select className="nav-input" placeholder="Select specialty" id="department">
-                                        <Option value="General Medicine">General Medicine</Option>
-                                        <Option value="General Surgery">General Surgery</Option>
-                                        <Option value="Paediatrics">Paediatrics</Option>
-                                        <Option value="Obstetrics & Gynaecology">Obstetrics & Gynaecology</Option>
-                                        <Option value="Orthopaedics">Orthopaedics</Option>
-                                        <Option value="Cardiology">Cardiology</Option>
-                                        <Option value="Neurology">Neurology</Option>
-                                        <Option value="Dermatology">Dermatology</Option>
-                                        <Option value="ENT">ENT</Option>
-                                        <Option value="Ophthalmology">Ophthalmology</Option>
-                                        <Option value="Psychiatry">Psychiatry</Option>
-                                        <Option value="Oncology">Oncology</Option>
-                                        <Option value="Urology">Urology</Option>
-                                        <Option value="Nephrology">Nephrology</Option>
-                                        <Option value="Pulmonology">Pulmonology</Option>
-                                        <Option value="Endocrinology">Endocrinology</Option>
-                                        <Option value="Gastroenterology">Gastroenterology</Option>
-                                        <Option value="Emergency">Emergency</Option>
+                                        {department?.map((department) => (
+                                            <Option key={department.dep_id} value={department.dep_id}>
+                                                {department.dep_name}
+                                            </Option>
+                                        ))}
+                                    </Select>
+                                </Form.Item>
+                            </Col>
+                            <Col span={6}>
+                                <Form.Item label="Referring Doctor" name="referring_doctor">
+                                    {/* <Input placeholder="Dr. Name / Self / Walk-in" className="nav-input" id="referring_doctor" /> */}
+                                    <Select
+                                        placeholder="Select a referring doctor"
+                                        allowClear
+                                        className="nav-input"
+                                        id="referring_doctor"
+                                        showSearch
+                                        filterOption={(input, option) =>
+                                            (option.children || '').toLowerCase().includes(input.toLowerCase())
+                                        }
+                                        style={{ width: '100%' }}
+                                    >
+                                        <Option value="">Self / Walk-in</Option>
+                                        {referringDoctors.map((doctor) => (
+                                            <Option key={doctor.id} value={doctor.name}>
+                                                {doctor.name}
+                                            </Option>
+                                        ))}
                                     </Select>
                                 </Form.Item>
                             </Col>
                         </Row>
                         <Row gutter={[16, 16]}>
-                            <Col span={12}>
+                            {/* <Col span={12}>
                                 <Form.Item label="Registration No." name="reg_no">
-                                    <Input placeholder="REG-2026-001" className="nav-input" id="reg_no" />
+                                    <Input placeholder="REG-2026-001" className="nav-input" id="reg_no" disabled />
                                 </Form.Item>
-                            </Col>
-                            <Col span={12}>
-                                <Form.Item label="Referring Doctor" name="referring_doctor">
-                                    <Input placeholder="Dr. Name / Self / Walk-in" className="nav-input" id="referring_doctor" />
-                                </Form.Item>
-                            </Col>
+                            </Col> */}
+
                         </Row>
                     </SectionCard>
 
@@ -1848,13 +1980,13 @@ const DoctorPrescriptionEntry = () => {
                                     <Row gutter={8}>
                                         <Col span={11}>
                                             <Form.Item name="bp_systolic" noStyle rules={[{ required: true, message: "Systolic is required" }]}>
-                                                <Input placeholder="SYS" suffix="mmHg" className="nav-input" id="bp_systolic" />
+                                                <Input placeholder="SYS" suffix="mmHg" className="nav-input" id="bp_systolic" status={getBPSysStatus()} style={getBPSysStyle()} />
                                             </Form.Item>
                                         </Col>
                                         <Col span={2} style={{ textAlign: "center", lineHeight: "32px", fontWeight: "bold" }}>/</Col>
                                         <Col span={11}>
                                             <Form.Item name="bp_diastolic" noStyle rules={[{ required: true, message: "Diastolic is required" }]}>
-                                                <Input placeholder="DIA" suffix="mmHg" className="nav-input" id="bp_diastolic" />
+                                                <Input placeholder="DIA" suffix="mmHg" className="nav-input" id="bp_diastolic" status={getBPDiaStatus()} style={getBPDiaStyle()} />
                                             </Form.Item>
                                         </Col>
                                     </Row>
@@ -1862,19 +1994,19 @@ const DoctorPrescriptionEntry = () => {
                             </Col>
                             <Col span={8}>
                                 <Form.Item label="Pulse Rate" name="pulse" rules={[{ required: true, message: "Pulse rate is required" }]}>
-                                    <Input placeholder="72" suffix="bpm" className="nav-input" id="pulse" />
+                                    <Input placeholder="72" suffix="bpm" className="nav-input" id="pulse" status={getPulseStatus()} style={getPulseStyle()} />
                                 </Form.Item>
                             </Col>
                             <Col span={8}>
                                 <Form.Item label="SpO₂" name="spo2" rules={[{ required: true, message: "SpO2 is required" }]}>
-                                    <Input placeholder="98" suffix="%" className="nav-input" id="spo2" />
+                                    <Input placeholder="98" suffix="%" className="nav-input" id="spo2" status={getSpo2Status()} style={getSpo2Style()} />
                                 </Form.Item>
                             </Col>
                         </Row>
                         <Row gutter={[16, 16]}>
                             <Col span={6}>
                                 <Form.Item label="Temperature" name="temperature">
-                                    <Input placeholder="98.6" suffix="°F" className="nav-input" id="temperature" />
+                                    <Input placeholder="98.6" suffix="°F" className="nav-input" id="temperature" status={getTempStatus()} style={getTempStyle()} />
                                 </Form.Item>
                             </Col>
                             <Col span={6}>
@@ -1905,7 +2037,106 @@ const DoctorPrescriptionEntry = () => {
         },
         {
             key: "2",
-            label: "2. History & Allergies",
+            label: "2. Clinical Exam",
+            forceRender: true,
+            children: (
+                <div style={{ padding: "12px 0" }}>
+                    <SectionCard title="Clinical History" color={COLORS.clinical} icon="🩺">
+                        <Row gutter={[16, 16]}>
+                            <Col span={24}>
+                                <Form.Item
+                                    label={
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+                                            <span>Symptoms / Chief Complaints</span>
+                                            <Button
+                                                type="text"
+                                                size="small"
+                                                icon={<AudioOutlined style={{ color: listeningField === "symptoms" ? "#ff4d4f" : "#1890ff" }} />}
+                                                onClick={() => handleListen("symptoms")}
+                                                title="Voice Dictation"
+                                            >
+                                                {listeningField === "symptoms" ? "Listening..." : "Dictate"}
+                                            </Button>
+                                        </div>
+                                    }
+                                    name="symptoms"
+                                    rules={[{ required: true, message: "Symptoms / Chief Complaints are required" }]}
+                                >
+                                    <TextArea rows={3} placeholder="Chief complaints presented by patient" className="nav-input" id="symptoms" />
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                        <Row gutter={[16, 16]}>
+                            <Col span={24}>
+                                <Form.Item
+                                    label={
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+                                            <span>History of Present Illness (HOPI)</span>
+                                            <Button
+                                                type="text"
+                                                size="small"
+                                                icon={<AudioOutlined style={{ color: listeningField === "hopi" ? "#ff4d4f" : "#1890ff" }} />}
+                                                onClick={() => handleListen("hopi")}
+                                                title="Voice Dictation"
+                                            >
+                                                {listeningField === "hopi" ? "Listening..." : "Dictate"}
+                                            </Button>
+                                        </div>
+                                    }
+                                    name="hopi"
+                                >
+                                    <TextArea rows={4} placeholder="Onset, progression, relief factors..." className="nav-input" id="hopi" />
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                        <Row gutter={[16, 16]}>
+                            <Col span={24}>
+                                <Form.Item label="General Examination" name="general_examination">
+                                    <TextArea rows={3} placeholder="Appearance, pallor, icterus, cyanosis, edema..." className="nav-input" id="general_examination" />
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                    </SectionCard>
+
+                    <SectionCard title="Systemic Examination" color={COLORS.systemic} icon="🫁">
+                        <Row gutter={[16, 16]}>
+                            <Col span={12}>
+                                <Form.Item label="Chest / Respiratory System" name="respiratory">
+                                    <TextArea rows={3} placeholder="Air entry, breath sounds, wheeze..." className="nav-input" id="respiratory" />
+                                </Form.Item>
+                            </Col>
+                            <Col span={12}>
+                                <Form.Item label="CVS / Cardiac System" name="cvs">
+                                    <TextArea rows={3} placeholder="Heart sounds, murmurs, rhythm..." className="nav-input" id="cvs" />
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                        <Row gutter={[16, 16]}>
+                            <Col span={12}>
+                                <Form.Item label="CNS / Neuro Systems" name="cns">
+                                    <TextArea rows={3} placeholder="Reflexes, cranial nerves, conscious level..." className="nav-input" id="cns" />
+                                </Form.Item>
+                            </Col>
+                            <Col span={12}>
+                                <Form.Item label="P/A (Per Abdomen)" name="pa">
+                                    <TextArea rows={3} placeholder="Soft/rigid/tender, organomegaly, guarding..." className="nav-input" id="pa" />
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                        <Row gutter={[16, 16]}>
+                            <Col span={24}>
+                                <Form.Item label="Others (Systemic Exam)" name="systemic_others">
+                                    <TextArea rows={2} placeholder="Musculoskeletal, skin, or other observations..." className="nav-input" id="systemic_others" />
+                                </Form.Item>
+                            </Col>
+                        </Row>
+                    </SectionCard>
+                </div>
+            )
+        },
+        {
+            key: "3",
+            label: "3. History & Allergies",
             forceRender: true,
             children: (
                 <div style={{ padding: "12px 0" }}>
@@ -2046,105 +2277,7 @@ const DoctorPrescriptionEntry = () => {
                 </div>
             )
         },
-        {
-            key: "3",
-            label: "3. Clinical Exam",
-            forceRender: true,
-            children: (
-                <div style={{ padding: "12px 0" }}>
-                    <SectionCard title="Clinical History" color={COLORS.clinical} icon="🩺">
-                        <Row gutter={[16, 16]}>
-                            <Col span={24}>
-                                <Form.Item
-                                    label={
-                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
-                                            <span>Symptoms / Chief Complaints</span>
-                                            <Button
-                                                type="text"
-                                                size="small"
-                                                icon={<AudioOutlined style={{ color: listeningField === "symptoms" ? "#ff4d4f" : "#1890ff" }} />}
-                                                onClick={() => handleListen("symptoms")}
-                                                title="Voice Dictation"
-                                            >
-                                                {listeningField === "symptoms" ? "Listening..." : "Dictate"}
-                                            </Button>
-                                        </div>
-                                    }
-                                    name="symptoms"
-                                    rules={[{ required: true, message: "Symptoms / Chief Complaints are required" }]}
-                                >
-                                    <TextArea rows={3} placeholder="Chief complaints presented by patient" className="nav-input" id="symptoms" />
-                                </Form.Item>
-                            </Col>
-                        </Row>
-                        <Row gutter={[16, 16]}>
-                            <Col span={24}>
-                                <Form.Item
-                                    label={
-                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
-                                            <span>History of Present Illness (HOPI)</span>
-                                            <Button
-                                                type="text"
-                                                size="small"
-                                                icon={<AudioOutlined style={{ color: listeningField === "hopi" ? "#ff4d4f" : "#1890ff" }} />}
-                                                onClick={() => handleListen("hopi")}
-                                                title="Voice Dictation"
-                                            >
-                                                {listeningField === "hopi" ? "Listening..." : "Dictate"}
-                                            </Button>
-                                        </div>
-                                    }
-                                    name="hopi"
-                                >
-                                    <TextArea rows={4} placeholder="Onset, progression, relief factors..." className="nav-input" id="hopi" />
-                                </Form.Item>
-                            </Col>
-                        </Row>
-                        <Row gutter={[16, 16]}>
-                            <Col span={24}>
-                                <Form.Item label="General Examination" name="general_examination">
-                                    <TextArea rows={3} placeholder="Appearance, pallor, icterus, cyanosis, edema..." className="nav-input" id="general_examination" />
-                                </Form.Item>
-                            </Col>
-                        </Row>
-                    </SectionCard>
 
-                    <SectionCard title="Systemic Examination" color={COLORS.systemic} icon="🫁">
-                        <Row gutter={[16, 16]}>
-                            <Col span={12}>
-                                <Form.Item label="Chest / Respiratory System" name="respiratory">
-                                    <TextArea rows={3} placeholder="Air entry, breath sounds, wheeze..." className="nav-input" id="respiratory" />
-                                </Form.Item>
-                            </Col>
-                            <Col span={12}>
-                                <Form.Item label="CVS / Cardiac System" name="cvs">
-                                    <TextArea rows={3} placeholder="Heart sounds, murmurs, rhythm..." className="nav-input" id="cvs" />
-                                </Form.Item>
-                            </Col>
-                        </Row>
-                        <Row gutter={[16, 16]}>
-                            <Col span={12}>
-                                <Form.Item label="CNS / Neuro Systems" name="cns">
-                                    <TextArea rows={3} placeholder="Reflexes, cranial nerves, conscious level..." className="nav-input" id="cns" />
-                                </Form.Item>
-                            </Col>
-                            <Col span={12}>
-                                <Form.Item label="P/A (Per Abdomen)" name="pa">
-                                    <TextArea rows={3} placeholder="Soft/rigid/tender, organomegaly, guarding..." className="nav-input" id="pa" />
-                                </Form.Item>
-                            </Col>
-                        </Row>
-                        <Row gutter={[16, 16]}>
-                            <Col span={24}>
-                                <Form.Item label="Others (Systemic Exam)" name="systemic_others">
-                                    <TextArea rows={2} placeholder="Musculoskeletal, skin, or other observations..." className="nav-input" id="systemic_others" />
-                                </Form.Item>
-                            </Col>
-                        </Row>
-                    </SectionCard>
-                </div>
-            )
-        },
         {
             key: "4",
             label: "4. Assessment & Plan",
@@ -2178,7 +2311,7 @@ const DoctorPrescriptionEntry = () => {
                         </Row>
                         <Row gutter={[16, 16]}>
                             <Col span={24}>
-                                <Form.Item label="Casualty / Emergency Notes" name="casuality_notes">
+                                <Form.Item label="Notes" name="casuality_notes">
                                     <TextArea rows={3} placeholder="Triage category, resuscitation details, urgency..." className="nav-input" id="casuality_notes" />
                                 </Form.Item>
                             </Col>
@@ -2222,6 +2355,7 @@ const DoctorPrescriptionEntry = () => {
                                                 placeholder="Search medicine"
                                                 className="nav-input"
                                                 style={{ width: "100%", minWidth: "180px" }}
+                                                popupMatchSelectWidth={false}
                                                 value={med.medicine_name || undefined}
                                                 onSearch={(value) => {
                                                     if (value && value !== med.medicine_name) {
@@ -2373,7 +2507,7 @@ const DoctorPrescriptionEntry = () => {
                                                         size="small"
                                                         className="nav-input"
                                                         style={{ width: "85px" }}
-                                                        value={parseFrequency(med.frequency).food || "After Food"}
+                                                        value={med.frequency ? parseFrequency(med.frequency).food : "After Food"}
                                                         onChange={(val) => {
                                                             const p = parseFrequency(med.frequency);
                                                             const newFreq = serializeFrequency(p.morning, p.afternoon, p.evening, p.night, val === "N/A" ? "" : val);
@@ -2449,7 +2583,7 @@ const DoctorPrescriptionEntry = () => {
                     </SectionCard>
 
                     {/* Lab Tests Card */}
-                    <SectionCard title="Lab Tests" color={COLORS.visit} icon="🧪">
+                    <SectionCard title="Diagnostics" color={COLORS.visit} icon="🧪">
                         <Select
                             mode="multiple"
                             className="nav-input"
@@ -2463,6 +2597,11 @@ const DoctorPrescriptionEntry = () => {
                                 })) : [];
                                 setSelectedLabTests(formattedTests);
                             }}
+                            optionFilterProp="children"
+                            showSearch
+                            filterOption={(input, option) =>
+                                (option.children || '').toLowerCase().includes(input.toLowerCase())
+                            }
                         >
                             {labTests.map((test) => (
                                 <Option key={test.id} value={test.id}>
@@ -2475,14 +2614,9 @@ const DoctorPrescriptionEntry = () => {
                     {/* Advice & Referral Details */}
                     <SectionCard title="Management Plan" color={COLORS.plan} icon="📋">
                         <Row gutter={[16, 16]}>
-                            <Col span={12}>
-                                <Form.Item label="Diet Advice" name="diet_advice">
-                                    <TextArea rows={3} placeholder="Diet recommendations" className="nav-input" id="diet_advice" />
-                                </Form.Item>
-                            </Col>
-                            <Col span={12}>
-                                <Form.Item label="Rest Advice" name="rest_advice">
-                                    <TextArea rows={3} placeholder="Rest recommendations" className="nav-input" id="rest_advice" />
+                            <Col span={24}>
+                                <Form.Item label="Advice" name="diet_advice">
+                                    <TextArea rows={3} placeholder="Advice & Recommendations" className="nav-input" id="diet_advice" />
                                 </Form.Item>
                             </Col>
                         </Row>
@@ -2493,11 +2627,52 @@ const DoctorPrescriptionEntry = () => {
                                 </Form.Item>
                             </Col>
                             <Col span={12}>
-                                <Form.Item label="Referral Details" name="referral">
-                                    <Input placeholder="Referred to: Dr. / Department / Hospital" className="nav-input" id="referral" />
+                                <Form.Item label="Referral Details" name="referral_select">
+                                    <Select
+                                        placeholder="Select doctor or select Others to type custom details"
+                                        allowClear
+                                        className="nav-input"
+                                        id="referral_select"
+                                        showSearch
+                                        filterOption={(input, option) =>
+                                            (option.children || '').toLowerCase().includes(input.toLowerCase())
+                                        }
+                                        onChange={(val) => {
+                                            if (val && val !== "Others") {
+                                                form.setFieldsValue({ referral: val });
+                                            } else {
+                                                form.setFieldsValue({ referral: "" });
+                                            }
+                                        }}
+                                    >
+                                        <Option value="N/A">N/A</Option>
+                                        {referringDoctors.map((doctor) => (
+                                            <Option key={doctor.id} value={doctor.name}>
+                                                {doctor.name}
+                                            </Option>
+                                        ))}
+                                        <Option value="Others">Others (Specify)</Option>
+                                    </Select>
                                 </Form.Item>
                             </Col>
                         </Row>
+                        {referralSelectVal === "Others" ? (
+                            <Row gutter={[16, 16]}>
+                                <Col span={24}>
+                                    <Form.Item
+                                        label="Specify Referral Details"
+                                        name="referral"
+                                        rules={[{ required: true, message: "Please specify referral details" }]}
+                                    >
+                                        <Input placeholder="Referred to: Dr. Name / Department / Hospital" className="nav-input" id="referral" />
+                                    </Form.Item>
+                                </Col>
+                            </Row>
+                        ) : (
+                            <Form.Item name="referral" style={{ display: "none" }}>
+                                <Input />
+                            </Form.Item>
+                        )}
                     </SectionCard>
                 </div>
             )
@@ -2836,7 +3011,7 @@ const DoctorPrescriptionEntry = () => {
 
                         {selectedRecord.casuality_notes && (
                             <div style={{ marginBottom: '15px' }}>
-                                <strong>Casualty / Emergency Notes:</strong><br />
+                                <strong>Notes:</strong><br />
                                 <p style={{ whiteSpace: 'pre-line', marginBottom: 0, paddingLeft: '15px' }}>{selectedRecord.casuality_notes}</p>
                             </div>
                         )}
@@ -2885,7 +3060,7 @@ const DoctorPrescriptionEntry = () => {
 
                         {selectedRecord.lab_tests && selectedRecord.lab_tests.length > 0 && (
                             <div style={{ marginBottom: '15px' }}>
-                                <strong>Lab Tests:</strong><br />
+                                <strong>Diagnostics:</strong><br />
                                 <ul style={{ paddingLeft: '20px', marginBottom: 0 }}>
                                     {selectedRecord.lab_tests.map((test, i) => (
                                         <li key={i}>{typeof test === 'string' ? test : (test.test_name || test.name || "Unknown")}</li>

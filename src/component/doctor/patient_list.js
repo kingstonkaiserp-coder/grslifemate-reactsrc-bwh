@@ -73,6 +73,7 @@ const DoctorPatientList = () => {
                 query: searchValue
             }, {
             });
+            console.log("rows length =", res.length);
 
             const results = res.data.patients || [];
             const options = results.map((patient) => ({
@@ -136,7 +137,7 @@ const DoctorPatientList = () => {
                     marginTop: "10px",
                 }}
             >
-                MY PATIENTS - Dr. {doctorName}
+                ALL PATIENTS
             </h3>
 
             <Row gutter={[16, 16]} style={{ marginBottom: "20px" }}>
@@ -394,9 +395,8 @@ const DoctorPatientList = () => {
                                 </p>
                                 <p>
                                     <strong>Name:</strong>{" "}
-                                    {`${selectedPatient.title || ""} ${selectedPatient.first_name || ""} ${
-                                        selectedPatient.last_name || ""
-                                    }`.trim()}
+                                    {`${selectedPatient.title || ""} ${selectedPatient.first_name || ""} ${selectedPatient.last_name || ""
+                                        }`.trim()}
                                 </p>
                                 <p>
                                     <strong>Age:</strong> {selectedPatient.age || "N/A"}
