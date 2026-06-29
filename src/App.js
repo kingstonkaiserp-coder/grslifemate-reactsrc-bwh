@@ -15,6 +15,7 @@ import BillCreate from './component/Pharmacy/BillCreate/createbill';
 import BillCreateNew from './component/Pharmacy/BillCreate/createBillNew';
 import Appointment from './component/billing/appointment_display';
 import BillingItems from './component/billing/patient_bill';
+import BillingItemsNew from './component/billing/patient_bill_new';
 import PatientRegistration from './component/registration/patient_registration';
 import PatientRegistrationNewDesign from './component/registration/patient_registration_new_design';
 import LabReportForm from './component/lab/lab_entry_index';
@@ -52,6 +53,9 @@ import PatientEntry from './component/doctor/PatientEntry';
 import PurchaseVisionAnalysis from './component/purchase/purchase_ai_upload';
 import PharmacyEntryForm from './component/purchase/purchase_upload';
 
+
+// ------------ 26-06-2026 NAVEEN
+import BillingAppointmentNew from './component/billing/appointment_display_new';
 //export const BASE_URL = 'http://127.0.0.1:8000/api';
 //export const BASE_URL = 'http://192.168.1.105:82/smh/public/api';
 
@@ -61,12 +65,12 @@ import PharmacyEntryForm from './component/purchase/purchase_upload';
 //export const BASE_URL = 'http://192.168.1.101:85/api';
 //export const  BASE_URL  = '192.168.1.100:8080/smh/public/api';
 
-// export const BASE_URL = 'http://localhost:8000/api';
-// export const NODE_BASE_URL = 'http://localhost:5000/api';
+export const BASE_URL = 'http://localhost:8000/api';
+export const NODE_BASE_URL = 'http://localhost:5000/api';
 export const PUBLIC_URL = '/grslifemate/public';
 
-export const NODE_BASE_URL = 'https://apps.grssuite.com/nodeapp/api';
-export const BASE_URL = 'https://apps.grssuite.com/grslifemate/public/api';
+// export const NODE_BASE_URL = 'https://apps.grssuite.com/nodeapp/api';
+// export const BASE_URL = 'https://apps.grssuite.com/grslifemate/public/api';
 
 const AUTO_LOGOUT_TIME = 20 * 60 * 1000;
 
@@ -85,7 +89,9 @@ function App() {
 
         {/* ----- 08-09-2025 ----- */}
         <Route path="/Billing/Bill_items/:patient_id/:bill_id/:visit_id" element={<BillingItems />} />
+        <Route path="/Billing/Bill_items_new/:patient_id/:bill_id/:visit_id" element={<BillingItemsNew />} />
         <Route path="/Billing/Appointment/:patient_id/:visit_id" element={<BillingAppointment />} />
+        <Route path="/Billing/Appointment_new/:patient_id" element={<BillingAppointmentNew />} />
         <Route path="/Billing/open_visit_list" element={<BillingOpenVisit />} />
         <Route path="/Billing/open_visit_list_ip" element={<BillingOpenVisitIp />} />
         <Route path="/Billing/close_visit_list" element={<BillingCloseVisit />} />

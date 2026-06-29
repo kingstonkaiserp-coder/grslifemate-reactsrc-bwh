@@ -5,6 +5,14 @@ import App from './App';
 import reportWebVitals from './reportWebVitals';
 import { HashRouter } from 'react-router-dom';
 
+// Suppress ResizeObserver loop errors in development mode overlay
+const resizeObserverErr = 'ResizeObserver loop';
+window.addEventListener('error', (e) => {
+  if (e.message && (e.message.includes(resizeObserverErr) || e.message.includes('ResizeObserver loop completed with undelivered notifications') || e.message.includes('ResizeObserver loop limit exceeded'))) {
+    e.stopImmediatePropagation();
+  }
+});
+
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
     <HashRouter>

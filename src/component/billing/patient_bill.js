@@ -18,7 +18,7 @@ const Billing = () => {
 
   const username = localStorage.getItem('name');
   const access_group = localStorage.getItem('access_group');
-  
+
   // State variables
   const [activeTab, setActiveTab] = useState('Paris');
   const [patientData, setPatientData] = useState(null);
@@ -85,8 +85,7 @@ const Billing = () => {
   const [advancebalance2, setAdvancebalance2] = useState(0);
   const [advancereefund2, setAdvancereefund2] = useState(0);
 
-
-  const [allclosedbill , setAllclosedbill] = useState([]);
+  const [allclosedbill, setAllclosedbill] = useState([]);
   const [selectbillData, setSelectBillData] = useState('');
   const [selectedBillId, setSelectedBillId] = useState('');
   const [categoryname, setCategoryname] = useState('');
@@ -104,7 +103,7 @@ const Billing = () => {
   const [reason, setReason] = useState('');
   const [cancelDate] = useState(dayjs().format('YYYY-MM-DD'));
   const [cancelTime] = useState(dayjs().format('HH:mm'));
-  const [show , setShow] = useState(false);
+  const [show, setShow] = useState(false);
 
   const [dateTime, setDateTime] = useState("");
 
@@ -143,16 +142,16 @@ const Billing = () => {
 
 
   // Fetch initial data
-  
+
   useEffect(() => {
-       Promise.all([fetchData(),fetchOrderInfo(),fetchDoctorPrescription()]);
+    Promise.all([fetchData(), fetchOrderInfo(), fetchDoctorPrescription()]);
   }, [patient_id, visit_id]);
 
- useEffect(() => {
-  
+  useEffect(() => {
+
     const fetchTime = () => {
       axios
-        .get(NODE_BASE_URL +"/get_datetime/get_datetime")
+        .get(NODE_BASE_URL + "/get_datetime/get_datetime")
         .then((res) => setDateTime(res.data))
         .catch((err) => console.error(err));
     };
@@ -164,25 +163,25 @@ const Billing = () => {
   }, []);
 
   useEffect(() => {
-  if (dateTime.date && dateTime.time) {
-    setPaymentData((prev) => ({
-      ...prev,
-      payment_date: dateTime.date,
-      payment_time: dateTime.time,
-    }));
-  }
-}, [dateTime]);
+    if (dateTime.date && dateTime.time) {
+      setPaymentData((prev) => ({
+        ...prev,
+        payment_date: dateTime.date,
+        payment_time: dateTime.time,
+      }));
+    }
+  }, [dateTime]);
 
 
   const fetchData = async () => {
     try {
-       const bill_patient = await axios.get( NODE_BASE_URL + '/bill_patient/bill_patient/' + patient_id + '/' + bill_id + '/' + visit_id);
-       const data = bill_patient.data;
-       console.log('data', data);
+      const bill_patient = await axios.get(NODE_BASE_URL + '/bill_patient/bill_patient/' + patient_id + '/' + bill_id + '/' + visit_id);
+      const data = bill_patient.data;
+      console.log('data', data);
 
-       setPatientData(data.open_patient[0]);
-       setBillData(data.bill_select_start[0]);
-       setAllclosedbill(data.all_closed_bill || []);
+      setPatientData(data.open_patient[0]);
+      setBillData(data.bill_select_start[0]);
+      setAllclosedbill(data.all_closed_bill || []);
 
       console.log('select data', data.all_closed_bill?.[0]?.bill_id);
       console.log('select data', data.bill_select_start?.[0]?.bill_id);
@@ -190,26 +189,26 @@ const Billing = () => {
       setSelectBillData(data.bill_select_start?.[0]?.bill_id || '');
       setSelectedBillId(data.all_closed_bill?.[0]?.bill_id || '');
 
-       setCategoryname(data.category_name);
-       setOrgname(data.org_name);
-       setAdvanceamount2(data.advance_amount2);
-       setAdvancebalance2(data.advance_balance2);
-       setAdvancereefund2(data.advance_reefund2);
-       setIsClaim(data.is_claim);
-       setServiceItems(data.services);
-       setBedCategories(data.bed_types_select);
-       setDoctors(data.doctor_select);
-       setConsultationTypes(data.consultation_types);
-       setServiceSubGroups(data.ss_group);
-        
-        setIsLoading(false);
-      } catch (error) {
-        console.error('Error fetching data:', error);
-        setIsLoading(false);
-      }
-    };
+      setCategoryname(data.category_name);
+      setOrgname(data.org_name);
+      setAdvanceamount2(data.advance_amount2);
+      setAdvancebalance2(data.advance_balance2);
+      setAdvancereefund2(data.advance_reefund2);
+      setIsClaim(data.is_claim);
+      setServiceItems(data.services);
+      setBedCategories(data.bed_types_select);
+      setDoctors(data.doctor_select);
+      setConsultationTypes(data.consultation_types);
+      setServiceSubGroups(data.ss_group);
 
-    const fetchDoctorPrescription = async () => {
+      setIsLoading(false);
+    } catch (error) {
+      console.error('Error fetching data:', error);
+      setIsLoading(false);
+    }
+  };
+
+  const fetchDoctorPrescription = async () => {
     try {
       const data = {
         "patient_id": patient_id,
@@ -222,91 +221,91 @@ const Billing = () => {
     }
   }
 
-     const fetchOrderInfo  = async () =>{
-      try {
+  const fetchOrderInfo = async () => {
+    try {
 
-        const data = {
-          "bill_id": bill_id,
-          "patient_id": patient_id,
-        }
+      const data = {
+        "bill_id": bill_id,
+        "patient_id": patient_id,
+      }
 
-        const orderInfo = await axios.post(NODE_BASE_URL + '/bill_patient/order_info/order_info', data);
-        console.log('orderInfo', orderInfo.data);
-        setOrders(orderInfo.data);
-        calculateTotals(orderInfo.data)
+      const orderInfo = await axios.post(NODE_BASE_URL + '/bill_patient/order_info/order_info', data);
+      console.log('orderInfo', orderInfo.data);
+      setOrders(orderInfo.data);
+      calculateTotals(orderInfo.data)
 
 
     } catch (error) {
       console.error('Error fetching data:', error);
-      }
+    }
   }
 
   useEffect(() => {
-  
 
-  const handleKeyDown = (e) => {
-    const isStatus = (billData?.status === 'closed' || billData?.status === 'cancelled');
-    if (isStatus) return;
 
-    if (activeTab === 'order') {
-      switch (e.key) {
-        case 'F9':
-          e.preventDefault();
-          console.log(1);
-          handleAddNormalCharge();
-          break;
-        case 'F10':
-          e.preventDefault();
-          console.log(2);
-          handleAddDoctorCharge();
-          break;
-        case 'F11':
-          e.preventDefault();
-          console.log(3);
-          handleAddBedCharge();
-          break;
-        case 'F12':
-          e.preventDefault();
-          console.log(4);
-          handleAddCustomCharge();
-          break;
-        default:
-          break;
+    const handleKeyDown = (e) => {
+      const isStatus = (billData?.status === 'closed' || billData?.status === 'cancelled');
+      if (isStatus) return;
+
+      if (activeTab === 'order') {
+        switch (e.key) {
+          case 'F9':
+            e.preventDefault();
+            console.log(1);
+            handleAddNormalCharge();
+            break;
+          case 'F10':
+            e.preventDefault();
+            console.log(2);
+            handleAddDoctorCharge();
+            break;
+          case 'F11':
+            e.preventDefault();
+            console.log(3);
+            handleAddBedCharge();
+            break;
+          case 'F12':
+            e.preventDefault();
+            console.log(4);
+            handleAddCustomCharge();
+            break;
+          default:
+            break;
+        }
+      } else if (activeTab == 'Paris') {
+        switch (e.key) {
+          case 'F7':
+            //e.preventDefault();
+            console.log(1);
+            handlepayandclose();
+            break;
+          case 'F8':
+            //e.preventDefault();
+            console.log(4);
+            handlepay();
+          default:
+            break;
+        }
       }
-    } else if (activeTab == 'Paris'){
-      switch (e.key) {
-        case 'F7':
-          //e.preventDefault();
-          console.log(1);
-          handlepayandclose();
-          break;
-        case 'F8':
-          //e.preventDefault();
-          console.log(4);
-          handlepay();
-        default:
-          break;
-     }
-    }
-  };
+    };
 
-  window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown);
 
-  // Clean up the event on unmount
-  return () => {
-    window.removeEventListener('keydown', handleKeyDown);
-  };
-}, [activeTab,billData]);
+    // Clean up the event on unmount
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [activeTab, billData]);
 
 
-    const handlepayandclose = async (e) => {
-      setPaymentData({...paymentData, pay_and_close: e.target.value});
-    }
+  const handlepayandclose = async (e) => {
+    setPaymentData({ ...paymentData, pay_and_close: e.target.value });
+  }
 
 
-    const handlepay = async (e) => {
-         setPaymentData({...paymentData, pay: e.target.value});
-    }
+  const handlepay = async (e) => {
+    setPaymentData({ ...paymentData, pay: e.target.value });
+  }
 
 
 
@@ -317,12 +316,12 @@ const Billing = () => {
     const discount = orders.reduce((acc, order) => acc + (parseFloat(order.discount) || 0), 0);
     const tax = orders.reduce((acc, order) => acc + (parseFloat(order.tax) || 0), 0);
     const paid = orders.length > 0 ? parseFloat(orders[0].paid ?? 0) : 0;
-    const credit = orders.length > 0 ? parseFloat(orders[0].credit ?? 0 ) : 0;
+    const credit = orders.length > 0 ? parseFloat(orders[0].credit ?? 0) : 0;
     const advance = orders.length > 0 ? parseFloat(orders[0].advance ?? 0) : 0;
-    
+
     const due = sum - discount - paid - credit;
     const net = sum - discount - paid - credit;
-    
+
     setBilledAmount(sum);
     setDiscount(discount);
     setTax(tax);
@@ -331,12 +330,12 @@ const Billing = () => {
     setAdvanceAmount(advance);
     setDueAmount(due);
     setNetAmount(net);
-    setPaymentData(prev => ({...prev, pay_amount: due}));
+    setPaymentData(prev => ({ ...prev, pay_amount: due }));
   };
 
   // Handle tab change
   const handleTabChange = (tabName) => {
-    if(tabName == 'order'){
+    if (tabName == 'order') {
       //console.log(tabName);
       normal_items.current.focus();
     }
@@ -345,14 +344,14 @@ const Billing = () => {
 
   };
 
-  
+
 
   // Validate payment
   const validatePayment = () => {
     const advanceBalance = parseFloat(advancebalance2);
     const paymentType = paymentData.payment_type;
     const payAmount = parseFloat(paymentData.pay_amount);
-    
+
     if (netAmount === payAmount && advanceBalance <= 0) {
       return true;
     } else if (advanceBalance <= 0 && payAmount <= netAmount) {
@@ -362,9 +361,9 @@ const Billing = () => {
         alert("Pay Amount Is Greater than Bill Amount");
         return false;
       }
-      
+
       return window.confirm(`Advance Amount Available RS${advanceBalance}. Are You Sure Process with cash?`);
-    } else if (['Credit', 'Concession', 'Advance','TDS','insurance_Cheque'].includes(paymentType)) {
+    } else if (['Credit', 'Concession', 'Advance', 'TDS', 'insurance_Cheque'].includes(paymentType)) {
       return true;
     } else {
       alert("Pay Amount Is Greater than Bill Amount");
@@ -374,19 +373,19 @@ const Billing = () => {
 
   // Handle add normal charge
   const handleAddNormalCharge = async (e) => {
-    
-          if (!selectedService) {
-            alert("Please select a service item.");
-            return;
-          }
-          setDisableNormalButton(true);
-          setQuantity(1);
-          normal_items.current.focus();
+
+    if (!selectedService) {
+      alert("Please select a service item.");
+      return;
+    }
+    setDisableNormalButton(true);
+    setQuantity(1);
+    normal_items.current.focus();
     try {
 
       const now = dayjs();
 
-      const response = await axios.post(NODE_BASE_URL +'/bill_patient/add_order/add_order', {
+      const response = await axios.post(NODE_BASE_URL + '/bill_patient/add_order/add_order', {
         service_items: selectedService,
         order_date: normalOrderDate.format("YYYY-MM-DD"),
         order_time: now.format("HH:mm"),
@@ -402,10 +401,10 @@ const Billing = () => {
       });
 
 
-      
+
       setOrders(response.data);
       calculateTotals(response.data);
-      
+
       // Reset form
       setSelectedService('');
       setQuantity(1);
@@ -415,10 +414,10 @@ const Billing = () => {
       setDisableNormalButton(false);
       console.error('Error adding order:', error);
     }
-    
+
   };
 
-   const handleAddPrescribedTest = async (test) => {
+  const handleAddPrescribedTest = async (test) => {
     // Attempt to match the prescribed test with a service item in billing master
     const service = serviceItems.find(s =>
       s.name.toLowerCase().trim() === test.test_name.toLowerCase().trim()
@@ -510,7 +509,7 @@ const Billing = () => {
     setSelectedWard('');
     setSelectedBed('');
     try {
-      const response = await axios.get( BASE_URL +`/bed_ajax_category_new/${selectedOption}`);
+      const response = await axios.get(BASE_URL + `/bed_ajax_category_new/${selectedOption}`);
       setWards(response.data);
     } catch (error) {
       console.error('Error fetching wards:', error);
@@ -522,7 +521,7 @@ const Billing = () => {
     setSelectedWard(selectedOption);
     setSelectedBed('');
     try {
-      const response = await axios.get(BASE_URL +`/bed_ajax_wardno_new/${selectedOption}`);
+      const response = await axios.get(BASE_URL + `/bed_ajax_wardno_new/${selectedOption}`);
       setBeds(response.data);
     } catch (error) {
       console.error('Error fetching beds:', error);
@@ -532,23 +531,23 @@ const Billing = () => {
   // Handle bed assignment
   const handleBedAssign = async (e) => {
     e.preventDefault();
-    
+
     try {
-      const response = await axios.post(BASE_URL +'/bill_patient/assign_bed_new', {
+      const response = await axios.post(BASE_URL + '/bill_patient/assign_bed_new', {
         bed_category: selectedBedCategoryAssign,
         ward_no: selectedWard,
         bed_no: selectedBed,
         order_date: new Date().toISOString().split('T')[0],
-        order_time: new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit',hour12: false}),
+        order_time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
         rate_plan: billData.rate_plan,
         bill_id: billData.bill_id,
         username: username
       });
-      
+
       Swal.fire('Success', response.data.data, 'success');
 
       setSelectedWard('');
-    setSelectedBed('');
+      setSelectedBed('');
 
     } catch (error) {
       console.error('Error assigning bed:', error);
@@ -557,17 +556,17 @@ const Billing = () => {
 
   // Handle doctor charge
   const handleAddDoctorCharge = async (e) => {
-   // e.preventDefault();
+    // e.preventDefault();
 
-      // setSelectedDoctor('');
-      // setSelectedConsultationType('');
-      setDoctorAmount('');
-      // setQuantity(1);
-      setDisableDoctoraddButton(true);
-      docter_docter.current.focus();
+    // setSelectedDoctor('');
+    // setSelectedConsultationType('');
+    setDoctorAmount('');
+    // setQuantity(1);
+    setDisableDoctoraddButton(true);
+    docter_docter.current.focus();
 
     try {
-      const response = await axios.post(NODE_BASE_URL +'/bill_patient/doctor_custom_charge/doctor_custom_charge', {
+      const response = await axios.post(NODE_BASE_URL + '/bill_patient/doctor_custom_charge/doctor_custom_charge', {
         doctor_name: selectedDoctor,
         c_type: selectedConsultationType,
         amount: doctorAmount,
@@ -579,13 +578,13 @@ const Billing = () => {
         username: username,
         access_group: access_group,
       });
-      
+
       // Refresh orders
-      
+
       setOrders(response.data);
       calculateTotals(response.data);
       setDisableDoctoraddButton(false);
-      
+
       // Reset form
       // setSelectedDoctor('');
       // setSelectedConsultationType('');
@@ -600,41 +599,41 @@ const Billing = () => {
 
   const handleAddBedCharge = async (e) => {
     //e.preventDefault();
-      //  setSelectedBedCategory('');
-      //   setBadbadno('')
-      //   setOrderDateBad('');
-      //   setSelectedBed('');
-        bad_bedCategoryRef.current.focus();
-        setBadaddbutton(true);
+    //  setSelectedBedCategory('');
+    //   setBadbadno('')
+    //   setOrderDateBad('');
+    //   setSelectedBed('');
+    bad_bedCategoryRef.current.focus();
+    setBadaddbutton(true);
 
     try {
-        const response = await axios.post(NODE_BASE_URL +'/bill_patient/add_bed_charge/add_bed_charge', {
-            bed_category: selectedBedCategory,
-            
-            bed_no: badbadno,
-            qty: baddayas,
-            order_date: orderDateBad,
-            rate_plan: billData.rate_plan,
-            bill_id: billData.bill_id,
-            patient_id,
-            username: username
-        });
-        // Refresh orders
-       // const response = await axios.get(`/api/orders/${billData.bill_id}`);
-        setOrders(response.data);
-        calculateTotals(response.data);
-        setBadaddbutton(false);
-        // Reset form
-        // setSelectedBedCategory('');
-     
-        // setBadbadno('')
-        // setOrderDateBad('');
-        // setSelectedBed('');
-        } catch (error) {
-          setBadaddbutton(false);
-        console.error('Error adding bed charge:', error);
-        }
-};
+      const response = await axios.post(NODE_BASE_URL + '/bill_patient/add_bed_charge/add_bed_charge', {
+        bed_category: selectedBedCategory,
+
+        bed_no: badbadno,
+        qty: baddayas,
+        order_date: orderDateBad,
+        rate_plan: billData.rate_plan,
+        bill_id: billData.bill_id,
+        patient_id,
+        username: username
+      });
+      // Refresh orders
+      // const response = await axios.get(`/api/orders/${billData.bill_id}`);
+      setOrders(response.data);
+      calculateTotals(response.data);
+      setBadaddbutton(false);
+      // Reset form
+      // setSelectedBedCategory('');
+
+      // setBadbadno('')
+      // setOrderDateBad('');
+      // setSelectedBed('');
+    } catch (error) {
+      setBadaddbutton(false);
+      console.error('Error adding bed charge:', error);
+    }
+  };
 
 
   // Handle custom charge
@@ -644,7 +643,7 @@ const Billing = () => {
     custom_deptRef.current.focus();
 
     try {
-      const response = await axios.post(NODE_BASE_URL +'/bill_patient/add_custom_charge/add_custom_charge', {
+      const response = await axios.post(NODE_BASE_URL + '/bill_patient/add_custom_charge/add_custom_charge', {
         service_group: selectedServiceGroup,
         service_sub_group: selectedServiceSubGroup,
         descr: customDescription,
@@ -656,13 +655,13 @@ const Billing = () => {
         patient_id,
         username: username
       });
-      
+
       // Refresh orders
-     // const ordersRes = await axios.get(`/api/orders/${billData.bill_id}`);
+      // const ordersRes = await axios.get(`/api/orders/${billData.bill_id}`);
       setOrders(response.data);
       calculateTotals(response.data);
       setDisableCustomButton(false);
-      
+
       // Reset form
       // setSelectedServiceGroup('');
       // setSelectedServiceSubGroup('');
@@ -682,8 +681,8 @@ const Billing = () => {
     setPaymentData(prev => ({
       ...prev,
       payment_mode: mode,
-      payment_date: mode === 'Cheque' || mode === 'insurance_Cheque' ? 
-        new Date().toISOString().split('T')[0] : 
+      payment_date: mode === 'Cheque' || mode === 'insurance_Cheque' ?
+        new Date().toISOString().split('T')[0] :
         new Date().toISOString().split('T')[0]
     }));
   };
@@ -693,7 +692,7 @@ const Billing = () => {
     const confirmed = window.confirm("Are you sure you want to delete this charge?");
     if (!confirmed) return;
 
-setIsremove(true);
+    setIsremove(true);
 
     try {
       const data = {
@@ -703,7 +702,7 @@ setIsremove(true);
         username: username
       }
 
-      const response = await axios.post(NODE_BASE_URL +`/bill_patient/charge_delete/charge_delete`,data);
+      const response = await axios.post(NODE_BASE_URL + `/bill_patient/charge_delete/charge_delete`, data);
       setOrders(response.data);
       calculateTotals(response.data);
       // Reset form
@@ -713,10 +712,10 @@ setIsremove(true);
       setCustomAmount('');
       setQuantity(1);
       setIsremove(false);
-      } catch (error) {
-          console.log('data', error);
-          setIsremove(false);
-      }
+    } catch (error) {
+      console.log('data', error);
+      setIsremove(false);
+    }
   };
 
 
@@ -724,14 +723,14 @@ setIsremove(true);
   const handlePaymentSubmit = async (e) => {
     e.preventDefault();
     setIsSubmitting(true);
-    
+
     if (!validatePayment()) {
       setIsSubmitting(false);
       return;
     }
-    
+
     try {
-      const response = await axios.post(BASE_URL +'/payment_order_new', {
+      const response = await axios.post(BASE_URL + '/payment_order_new', {
         ...paymentData,
         bill_id: billData.bill_id,
         patient_id,
@@ -744,25 +743,25 @@ setIsremove(true);
       console.log('data response', response);
       console.log('data response 545', response.data.message);
       setPaymentData({
-         ...paymentData,
-         pay_and_close: '',
-         pay: '',
-         payment_type: 'Settlement',
-         payment_mode: 'Cash'
-       });
+        ...paymentData,
+        pay_and_close: '',
+        pay: '',
+        payment_type: 'Settlement',
+        payment_mode: 'Cash'
+      });
 
-      if(response.data.message == 'Success'){
-       // alert(1);
-      await fetchData();
-      await fetchOrderInfo();
+      if (response.data.message == 'Success') {
+        // alert(1);
+        await fetchData();
+        await fetchOrderInfo();
       }
 
-      
+
       // setOrders(response.data);
       // calculateTotals(response.data);
-      
+
       //alert('Payment successful!');
-      Swal.fire('Success',response.data.data,'success');
+      Swal.fire('Success', response.data.data, 'success');
       setIsSubmitting(false);
     } catch (error) {
       console.error('Payment error:', error);
@@ -773,65 +772,65 @@ setIsremove(true);
   };
 
 
-   const handleselectservice = (value, option) => {
-      setSelectedService(value);
+  const handleselectservice = (value, option) => {
+    setSelectedService(value);
 
-      // Optional: Wait for state to set before submitting
-      setTimeout(() => {
-        normal_click.current?.focus();
-      }, 100);
+    // Optional: Wait for state to set before submitting
+    setTimeout(() => {
+      normal_click.current?.focus();
+    }, 100);
   };
 
 
-  const handleDocterSelect = (value , option) => {
-       setSelectedDoctor(value);
+  const handleDocterSelect = (value, option) => {
+    setSelectedDoctor(value);
   }
 
-  const handleKeydownNormal = (e, nextRef,prevRef) => {
-  if (e.key === 'Enter' || e.key === 'Tab') {
-    e.preventDefault();
-    nextRef.current?.focus();
-  } else if (e.ctrlKey && e.key === 'ArrowRight') {
-        nextRef.current?.focus();
-  } else if (e.ctrlKey && e.key === 'ArrowLeft') {
-        prevRef.current?.focus();
-  } 
-};
+  const handleKeydownNormal = (e, nextRef, prevRef) => {
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault();
+      nextRef.current?.focus();
+    } else if (e.ctrlKey && e.key === 'ArrowRight') {
+      nextRef.current?.focus();
+    } else if (e.ctrlKey && e.key === 'ArrowLeft') {
+      prevRef.current?.focus();
+    }
+  };
 
-  const handleKeydown = (e, nextRef,prevRef) => {
-  if (e.key === 'Enter' || e.key === 'Tab') {
-    e.preventDefault();
-    nextRef.current?.focus();
-  } else if (e.ctrlKey && e.key === 'ArrowRight') {
-        nextRef.current?.focus();
-  } else if (e.ctrlKey && e.key === 'ArrowLeft') {
-        prevRef.current?.focus();
-  } 
-};
+  const handleKeydown = (e, nextRef, prevRef) => {
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault();
+      nextRef.current?.focus();
+    } else if (e.ctrlKey && e.key === 'ArrowRight') {
+      nextRef.current?.focus();
+    } else if (e.ctrlKey && e.key === 'ArrowLeft') {
+      prevRef.current?.focus();
+    }
+  };
 
-const handleKeydownBadCharge = (e, nextRef, prevRef) => {
-  if (e.key === 'Enter' || e.key === 'Tab') {
-    e.preventDefault();
-    nextRef?.current?.focus();
-  } else if (e.ctrlKey && e.key === 'ArrowRight') {
-        nextRef.current?.focus();
-  } else if (e.ctrlKey && e.key === 'ArrowLeft') {
-        prevRef.current?.focus();
-  }
-};
+  const handleKeydownBadCharge = (e, nextRef, prevRef) => {
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault();
+      nextRef?.current?.focus();
+    } else if (e.ctrlKey && e.key === 'ArrowRight') {
+      nextRef.current?.focus();
+    } else if (e.ctrlKey && e.key === 'ArrowLeft') {
+      prevRef.current?.focus();
+    }
+  };
 
-const handleKeydownCustome = (e, nextRef, prevRef) => {
-  if (e.key === 'Enter' || e.key === 'Tab') {
-    e.preventDefault();
-    nextRef?.current?.focus();
-  } else if (e.ctrlKey && e.key === 'ArrowRight') {
-        nextRef.current?.focus();
-  } else if (e.ctrlKey && e.key === 'ArrowLeft') {
-        prevRef.current?.focus();
-  }
-};
+  const handleKeydownCustome = (e, nextRef, prevRef) => {
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault();
+      nextRef?.current?.focus();
+    } else if (e.ctrlKey && e.key === 'ArrowRight') {
+      nextRef.current?.focus();
+    } else if (e.ctrlKey && e.key === 'ArrowLeft') {
+      prevRef.current?.focus();
+    }
+  };
 
-const handelCancelclick = (e) => {
+  const handelCancelclick = (e) => {
     e.preventDefault();
     if (!reason.trim()) return;
 
@@ -844,37 +843,37 @@ const handelCancelclick = (e) => {
       username: username,
     }
 
-    const response = axios.post(BASE_URL +'/bill_patient/cancel_bill_form_new', data).then((res) =>{
-      
-     const respo = res.data;
+    const response = axios.post(BASE_URL + '/bill_patient/cancel_bill_form_new', data).then((res) => {
 
-     if(respo.message == 'Success'){
+      const respo = res.data;
+
+      if (respo.message == 'Success') {
         fetchData();
         fetchOrderInfo();
         setShow(false);
-     }
+      }
 
-    }).catch((error) =>{
+    }).catch((error) => {
 
-    }).finally(() =>{
+    }).finally(() => {
 
     });
 
-    
+
   };
 
 
-  const handleSubmit =() => {
+  const handleSubmit = () => {
 
   }
 
-const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled');
+  const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled');
 
 
 
   // Render functions
   const renderPatientInfo = () => (
-    <div className="tabcontent" style={{display: activeTab === 'London' ? 'block' : 'none'}}>
+    <div className="tabcontent" style={{ display: activeTab === 'London' ? 'block' : 'none' }}>
       <table className="table table-bordered">
         <thead>
           <tr className="table-primary">
@@ -913,82 +912,82 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
   );
 
   const renderBilling = () => (
-    <div className="tabcontent" style={{display: activeTab === 'Paris' ? 'block' : 'none'}}>
+    <div className="tabcontent" style={{ display: activeTab === 'Paris' ? 'block' : 'none' }}>
       {/* Billing content */}
-      <div className="row" style={{borderBottom: '1px solid #e0e0eb'}}>
-          {/* <center> */}
+      <div className="row" style={{ borderBottom: '1px solid #e0e0eb' }}>
+        {/* <center> */}
         <div className="col-md-4 mt-2 mb-2">
-            {/* <label>Open Bills:&nbsp;</label>
+          {/* <label>Open Bills:&nbsp;</label>
             <select style={{padding: '3px'}} value={billData?.bill_id}>
               <option value={billData?.bill_id}>{billData?.bill_id}</option>
             </select> */}
-            <Form.Item label="Open Bills" name="bill_id">
+          <Form.Item label="Open Bills" name="bill_id">
             <Select
               style={{ width: 150 }}
               //value={billData[0]?.bill_id}
               value={selectbillData}
-              onChange={(value) => {setSelectBillData(value)}}
+              onChange={(value) => { setSelectBillData(value) }}
             >
-                <Option value={billData?.bill_id}>
-                  {billData?.bill_id}
-                </Option>
+              <Option value={billData?.bill_id}>
+                {billData?.bill_id}
+              </Option>
             </Select>
           </Form.Item>
-          </div>
-            <div className="col-md-4 mt-2 mb-2">
-            {/* <label style={{marginLeft: '20px'}}>Closed/Finalized/Cancelled Bills:&nbsp;</label>
+        </div>
+        <div className="col-md-4 mt-2 mb-2">
+          {/* <label style={{marginLeft: '20px'}}>Closed/Finalized/Cancelled Bills:&nbsp;</label>
             <select style={{padding: '3px'}}>
               <option value="">SELECT</option>
               
             </select> */}
-            <Form.Item label="Closed/Finalized/Cancelled Bills:" name="closed_bill">
+          <Form.Item label="Closed/Finalized/Cancelled Bills:" name="closed_bill">
             <Select
               style={{ width: 150 }}
               value={selectedBillId}
-              onChange={(value) => {setSelectedBillId(value)}}
+              onChange={(value) => { setSelectedBillId(value) }}
             >
               <Option value="">Select</Option>
               {
-                allclosedbill.map((item, index) =>(
-                <Option key={item.bill_id} value={item.bill_id}>
-                  {item.bill_id}
-                </Option>
+                allclosedbill.map((item, index) => (
+                  <Option key={item.bill_id} value={item.bill_id}>
+                    {item.bill_id}
+                  </Option>
                 ))
               }
             </Select>
           </Form.Item>
-            </div>
-            <div className="col-md-4 d-flex gap-3" style={{ alignItems: 'center' }}>
-                     <a 
-                       href={`${PUBLIC_URL}/order_delete_histroy/${patient_id}/${billData?.bill_id}`} 
-                       className="btn btn-sm btn-outline btn-outline-success" 
-                       target="_blank"
-                     >
-                       Patient Order History
-                     </a>
- 
-                     <span style={{ display: isStatus ? 'none' : 'inline-block' }} id="total_cancel">
-                       <button className="btn btn-sm btn-danger" name="cancel" onClick={() =>setShow(true)} value="cancel" data-toggle="modal" data-target="#cancel_form">
-                       Cancel Total Bill
-                       </button>
-                     </span>
-                     <span style={{ display: isStatus ? 'inline-block' : 'none' }} id="refund2">
-                       <a
-                       href={`${PUBLIC_URL}/cancel_bill_refund/${billData?.bill_id}/${billData?.patient_id}`}
-                       className="btn btn-sm btn-danger"
-                       style={{ color: 'white' }}
-                       target="_blank"
-                       rel="noopener noreferrer"
-                       id="refund"
-                       >
-                       Cancel Order & Refund
-                       </a>
-                    </span>
-                    </div>
+        </div>
+        <div className="col-md-4 d-flex gap-3" style={{ alignItems: 'center' }}>
+          <a
+            href={`${PUBLIC_URL}/order_delete_histroy/${patient_id}/${billData?.bill_id}`}
+            className="btn btn-sm btn-outline btn-outline-success"
+            target="_blank"
+          >
+            Patient Order History
+          </a>
+
+          <span style={{ display: isStatus ? 'none' : 'inline-block' }} id="total_cancel">
+            <button className="btn btn-sm btn-danger" name="cancel" onClick={() => setShow(true)} value="cancel" data-toggle="modal" data-target="#cancel_form">
+              Cancel Total Bill
+            </button>
+          </span>
+          <span style={{ display: isStatus ? 'inline-block' : 'none' }} id="refund2">
+            <a
+              href={`${PUBLIC_URL}/cancel_bill_refund/${billData?.bill_id}/${billData?.patient_id}`}
+              className="btn btn-sm btn-danger"
+              style={{ color: 'white' }}
+              target="_blank"
+              rel="noopener noreferrer"
+              id="refund"
+            >
+              Cancel Order & Refund
+            </a>
+          </span>
+        </div>
         {/* </div> */}
-          {/* </center> */}
+        {/* </center> */}
       </div>
-      
+
       {/* Bill Details */}
       <center>
         <h6 style={{ marginTop: '10px', fontWeight: 'bold', fontSize: '20px' }}>
@@ -1008,13 +1007,13 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
         <Descriptions.Item label={<b>Visit Id</b>}>{visit_id}</Descriptions.Item>
       </Descriptions>
 
-      
+
       {/* Total Order */}
       <center><h6 style={{ marginTop: '10px', fontWeight: 'bold', fontSize: '20px' }}>Total Order</h6></center>
       <div id="bill_order">
         <table className="table table-striped">
           <thead>
-            <tr style={{backgroundColor: 'rgb(78 213 87 / 92%)' }}>
+            <tr style={{ backgroundColor: 'rgb(78 213 87 / 92%)' }}>
               <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>SL</th>
               <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Date</th>
               <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Order Id</th>
@@ -1049,14 +1048,14 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
           </tbody>
         </table>
       </div>
-      
+
       {/* Total Bill Amount */}
-      <center><h6 style={{marginTop: '20px' , fontWeight: 'bold', fontSize: '20px' }}>Total Bill Amount</h6></center>
-      <div className="row" style={{borderBottom: '1px solid #e0e0eb'}}>
+      <center><h6 style={{ marginTop: '20px', fontWeight: 'bold', fontSize: '20px' }}>Total Bill Amount</h6></center>
+      <div className="row" style={{ borderBottom: '1px solid #e0e0eb' }}>
         <div className="col">
           <table className="table table-striped">
             <thead>
-              <tr style={{backgroundColor: '#2737439c'}}>
+              <tr style={{ backgroundColor: '#2737439c' }}>
                 <th style={{ backgroundColor: '#2737439c', color: '#F9F9F9', fontWeight: 'bold' }}>Billed Amount</th>
                 <th style={{ backgroundColor: '#2737439c', color: '#F9F9F9', fontWeight: 'bold' }}>Discounts</th>
                 <th style={{ backgroundColor: '#2737439c', color: '#F9F9F9', fontWeight: 'bold' }}>Tax Amount</th>
@@ -1084,7 +1083,7 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
           </table>
         </div>
       </div>
-      
+
 
       <center>
         <h6 style={{ marginTop: '20px', fontWeight: 'bold', fontSize: '16px' }}>
@@ -1100,8 +1099,8 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
           )}
         </h6>
       </center>
-      
-     <div style={{ borderBottom: '1px solid #e0e0eb', padding: '10px', marginBottom: '40px' }}>
+
+      <div style={{ borderBottom: '1px solid #e0e0eb', padding: '10px', marginBottom: '40px' }}>
         <form onSubmit={handlePaymentSubmit}>
           {/* Hidden Inputs */}
           <input type="hidden" value={billData?.bill_id} name="bill_id" />
@@ -1109,82 +1108,82 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
           <input type="hidden" value={visit_id} name="visit_id" />
 
           <Descriptions
-              //title="Payment Entry"
-              bordered
-              column={3}
-              size="small"
-              style={{ marginBottom: '50px' }}
-            >
-              <Descriptions.Item label={<b>Date</b>}>
-                <Input
-                  type="date"
-                  value={paymentData.payment_date}
-                  name="payment_date"
-                  onChange={(e) =>
-                    setPaymentData({ ...paymentData, payment_date: e.target.value })
-                  }
-                  disabled={paymentData.payment_mode === 'Cash' || paymentData.payment_mode === 'Bank'}
-                />
-              </Descriptions.Item>
+            //title="Payment Entry"
+            bordered
+            column={3}
+            size="small"
+            style={{ marginBottom: '50px' }}
+          >
+            <Descriptions.Item label={<b>Date</b>}>
+              <Input
+                type="date"
+                value={paymentData.payment_date}
+                name="payment_date"
+                onChange={(e) =>
+                  setPaymentData({ ...paymentData, payment_date: e.target.value })
+                }
+                disabled={paymentData.payment_mode === 'Cash' || paymentData.payment_mode === 'Bank'}
+              />
+            </Descriptions.Item>
 
-              <Descriptions.Item label={<b>Time</b>}>
-                <Input
-                  type="text"
-                  name="payment_time"
-                  value={paymentData.payment_time}
-                  readOnly
-                />
-              </Descriptions.Item>
+            <Descriptions.Item label={<b>Time</b>}>
+              <Input
+                type="text"
+                name="payment_time"
+                value={paymentData.payment_time}
+                readOnly
+              />
+            </Descriptions.Item>
 
-              <Descriptions.Item label={<b>Pay Amount</b>}>
-                <Input
-                  type="number"
-                  name="pay_amount"
-                  value={paymentData.pay_amount}
-                  onChange={(e) =>
-                    setPaymentData({ ...paymentData, pay_amount: e.target.value })
-                  }
-                  required
-                />
-              </Descriptions.Item>
+            <Descriptions.Item label={<b>Pay Amount</b>}>
+              <Input
+                type="number"
+                name="pay_amount"
+                value={paymentData.pay_amount}
+                onChange={(e) =>
+                  setPaymentData({ ...paymentData, pay_amount: e.target.value })
+                }
+                required
+              />
+            </Descriptions.Item>
 
-              <Descriptions.Item label={<b>Payment Type</b>}>
-                <Select
-                  value={paymentData.payment_type}
-                  onChange={(value) =>
-                    setPaymentData({ ...paymentData, payment_type: value })
-                  }
-                  style={{ width: '100%' }}
-                >
-                  <Option value="Settlement">Settlement</Option>
-                  <Option value="Credit">Credit</Option>
-                  <Option value="Concession">Concession</Option>
-                  <Option value="Advance">Advance</Option>
-                  {isClaim == 1 && <Option value="TDS">TDS</Option>}
-                </Select>
-              </Descriptions.Item>
+            <Descriptions.Item label={<b>Payment Type</b>}>
+              <Select
+                value={paymentData.payment_type}
+                onChange={(value) =>
+                  setPaymentData({ ...paymentData, payment_type: value })
+                }
+                style={{ width: '100%' }}
+              >
+                <Option value="Settlement">Settlement</Option>
+                <Option value="Credit">Credit</Option>
+                <Option value="Concession">Concession</Option>
+                <Option value="Advance">Advance</Option>
+                {isClaim == 1 && <Option value="TDS">TDS</Option>}
+              </Select>
+            </Descriptions.Item>
 
-              <Descriptions.Item label={<b>Counter</b>}>
-                <Input type="text" readOnly value="BILLING COUNTER" name="bill_counter" />
-              </Descriptions.Item>
+            <Descriptions.Item label={<b>Counter</b>}>
+              <Input type="text" readOnly value="BILLING COUNTER" name="bill_counter" />
+            </Descriptions.Item>
 
-              <Descriptions.Item label={<b>Payment Mode</b>}>
-                <Select
-                  value={paymentData.payment_mode}
-                  onChange={handlePaymentModeChange}
-                  style={{ width: '100%' }}
-                >
-                  <Option value="Cash">Cash</Option>
-                  <Option value="Cheque">Cheque</Option>
-                  <Option value="Bank">Bank</Option>
-                  {isClaim == 1 && <Option value="insurance_Cheque">Insurance Cheque</Option>}
-                  {isClaim == 1 && <Option value="TDS">TDS</Option>}
-                </Select>
-              </Descriptions.Item>
+            <Descriptions.Item label={<b>Payment Mode</b>}>
+              <Select
+                value={paymentData.payment_mode}
+                onChange={handlePaymentModeChange}
+                style={{ width: '100%' }}
+              >
+                <Option value="Cash">Cash</Option>
+                <Option value="Cheque">Cheque</Option>
+                <Option value="Bank">Bank</Option>
+                {isClaim == 1 && <Option value="insurance_Cheque">Insurance Cheque</Option>}
+                {isClaim == 1 && <Option value="TDS">TDS</Option>}
+              </Select>
+            </Descriptions.Item>
 
-              {/* Cheque Fields */}
-              {(paymentData.payment_mode === 'Cheque' ||
-                paymentData.payment_mode === 'insurance_Cheque') && (
+            {/* Cheque Fields */}
+            {(paymentData.payment_mode === 'Cheque' ||
+              paymentData.payment_mode === 'insurance_Cheque') && (
                 <>
                   <Descriptions.Item label={<b>Cheque Number</b>}>
                     <Input
@@ -1219,41 +1218,41 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
                 </>
               )}
 
-              {/* Bank Fields */}
-              {paymentData.payment_mode === 'Bank' && (
-                <>
-                  <Descriptions.Item label={<b>Account Number</b>}>
-                    <Input
-                      name="ac_number"
-                      value={paymentData.ac_number}
-                      onChange={(e) =>
-                        setPaymentData({ ...paymentData, ac_number: e.target.value })
-                      }
-                    />
-                  </Descriptions.Item>
+            {/* Bank Fields */}
+            {paymentData.payment_mode === 'Bank' && (
+              <>
+                <Descriptions.Item label={<b>Account Number</b>}>
+                  <Input
+                    name="ac_number"
+                    value={paymentData.ac_number}
+                    onChange={(e) =>
+                      setPaymentData({ ...paymentData, ac_number: e.target.value })
+                    }
+                  />
+                </Descriptions.Item>
 
-                  <Descriptions.Item label={<b>Account Name</b>}>
-                    <Input
-                      name="ac_name"
-                      value={paymentData.ac_name}
-                      onChange={(e) =>
-                        setPaymentData({ ...paymentData, ac_name: e.target.value })
-                      }
-                    />
-                  </Descriptions.Item>
+                <Descriptions.Item label={<b>Account Name</b>}>
+                  <Input
+                    name="ac_name"
+                    value={paymentData.ac_name}
+                    onChange={(e) =>
+                      setPaymentData({ ...paymentData, ac_name: e.target.value })
+                    }
+                  />
+                </Descriptions.Item>
 
-                  <Descriptions.Item label={<b>Reference No</b>}>
-                    <Input
-                      name="ac_ref"
-                      value={paymentData.ac_ref}
-                      onChange={(e) =>
-                        setPaymentData({ ...paymentData, ac_ref: e.target.value })
-                      }
-                    />
-                  </Descriptions.Item>
-                </>
-              )}
-            </Descriptions>
+                <Descriptions.Item label={<b>Reference No</b>}>
+                  <Input
+                    name="ac_ref"
+                    value={paymentData.ac_ref}
+                    onChange={(e) =>
+                      setPaymentData({ ...paymentData, ac_ref: e.target.value })
+                    }
+                  />
+                </Descriptions.Item>
+              </>
+            )}
+          </Descriptions>
 
 
           {/* Buttons */}
@@ -1274,7 +1273,7 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
             </Button> */}
             <button
               type="submit"
-              style={{ width: '10%' , borderRadius: '16px' }}
+              style={{ width: '10%', borderRadius: '16px' }}
               className="btn btn-sm btn-primary"
               name="pay"
               disabled={isStatus || isSubmitting}
@@ -1319,61 +1318,61 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
         </form>
       </div>
 
-   <Modal
-      title="Cancel Bill"
-      open={show}
-      onCancel={() => setShow(false)}
-      footer={null}
-      centered
-    >
-      <Form layout="vertical" onFinish={handleSubmit}>
-        <div className="row">
-          <div className="col-md-4">
-            <Form.Item label="Patient ID">
-              <Input value={patient_id} readOnly />
-            </Form.Item>
+      <Modal
+        title="Cancel Bill"
+        open={show}
+        onCancel={() => setShow(false)}
+        footer={null}
+        centered
+      >
+        <Form layout="vertical" onFinish={handleSubmit}>
+          <div className="row">
+            <div className="col-md-4">
+              <Form.Item label="Patient ID">
+                <Input value={patient_id} readOnly />
+              </Form.Item>
+            </div>
+            <div className="col-md-4">
+              <Form.Item label="Bill ID">
+                <Input value={billData.bill_id} readOnly />
+              </Form.Item>
+            </div>
+            <div className="col-md-4">
+              <Form.Item label="Cancel Date">
+                <Input value={cancelDate} readOnly />
+              </Form.Item>
+            </div>
           </div>
-          <div className="col-md-4">
-            <Form.Item label="Bill ID">
-              <Input value={billData.bill_id} readOnly />
-            </Form.Item>
-          </div>
-          <div className="col-md-4">
-            <Form.Item label="Cancel Date">
-              <Input value={cancelDate} readOnly />
-            </Form.Item>
-          </div>
-        </div>
 
-        <div className="row">
-          <div className="col-md-4">
-            <Form.Item label="Cancel Time">
-              <Input value={cancelTime} readOnly />
-            </Form.Item>
+          <div className="row">
+            <div className="col-md-4">
+              <Form.Item label="Cancel Time">
+                <Input value={cancelTime} readOnly />
+              </Form.Item>
+            </div>
+            <div className="col-md-8">
+              <Form.Item label="Cancel Reason" required>
+                <Input
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  required
+                />
+              </Form.Item>
+            </div>
           </div>
-          <div className="col-md-8">
-            <Form.Item label="Cancel Reason" required>
-              <Input
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                required
-              />
-            </Form.Item>
-          </div>
-        </div>
 
-        <div style={{ textAlign: 'center' }}>
-          <Button type="primary" onClick={handelCancelclick} htmlType="submit" size="middle">
-            Cancel
-          </Button>
-        </div>
-      </Form>
-    </Modal>
+          <div style={{ textAlign: 'center' }}>
+            <Button type="primary" onClick={handelCancelclick} htmlType="submit" size="middle">
+              Cancel
+            </Button>
+          </div>
+        </Form>
+      </Modal>
     </div>
   );
 
   const renderAddOrder = () => (
-    <div className="tabcontent" style={{display: activeTab === 'order' ? 'block' : 'none'}}>
+    <div className="tabcontent" style={{ display: activeTab === 'order' ? 'block' : 'none' }}>
       {
         doctorPrescription && doctorPrescription.length > 0 && (
           <div className='d-flex justify-content-end'>
@@ -1498,72 +1497,72 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
           </div>
         )}
       </Modal>
-      <div id="order_test" style={{marginBottom: '20px', marginTop: '20px'}}></div>
+      <div id="order_test" style={{ marginBottom: '20px', marginTop: '20px' }}></div>
       <div id="bill_order">
         {!isStatus && (
           <div>
-        <table className="table table-striped">
-          <thead>
-            <tr style={{backgroundColor: 'rgb(78 213 87 / 92%)' }}>
-              <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>SL</th>
-              <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Date</th>
-              <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Order Id</th>
-              <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Head</th>
-              <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Code</th>
-              <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Description</th>
-              <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Details</th>
-              <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Rate</th>
-              <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Qty</th>
-              <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Discount</th>
-              <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Tax</th>
-              <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Amount</th>
-              <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {orders.map((order, index) => (
-              <tr key={order.charge_id}>
-                <td>{index + 1}</td>
-                <td>{order.order_date}</td>
-                <td>{order.charge_id}</td>
-                <td>{order.service_group_name}</td>
-                <td></td>
-                <td>{order.act_description}</td>
-                <td>{order.act_remarks}</td>
-                <td>{order.act_rate}</td>
-                <td>{order.act_quantity}</td>
-                <td></td>
-                <td>{order.tax}</td>
-                <td>{order.amount}</td>
-                <td>
-                  {/* <MdDeleteForever color='red' size={20} disabled={isremove} onClick={(e) =>handleRemove(order.charge_id)} /> */}
-                    <button
-                      onClick={() => handleRemove(order.charge_id)}
-                      disabled={isremove}
-                      style={{
-                        background: 'none',
-                        border: 'none',
-                        padding: 0,
-                        cursor: isremove ? 'not-allowed' : 'pointer',
-                      }}
-                    >
-                      <MdDeleteForever color={isremove ? 'gray' : 'red'} size={20} />
-                    </button>
-                  </td>
-              </tr>
-            ))}
-          </tbody>
-       <tfoot>
-          <tr>
-            <td colspan={11}><b style={{ float: 'right' }}>Total Amount :</b></td>
-            <td colspan={2}>{orders.reduce((acc, curr) => acc + parseFloat(curr.amount || 0), 0).toFixed(2)}</td> 
-          </tr>
-        </tfoot>
-        </table>
-        </div>
+            <table className="table table-striped">
+              <thead>
+                <tr style={{ backgroundColor: 'rgb(78 213 87 / 92%)' }}>
+                  <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>SL</th>
+                  <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Date</th>
+                  <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Order Id</th>
+                  <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Head</th>
+                  <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Code</th>
+                  <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Description</th>
+                  <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Details</th>
+                  <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Rate</th>
+                  <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Qty</th>
+                  <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Discount</th>
+                  <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Tax</th>
+                  <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Amount</th>
+                  <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orders.map((order, index) => (
+                  <tr key={order.charge_id}>
+                    <td>{index + 1}</td>
+                    <td>{order.order_date}</td>
+                    <td>{order.charge_id}</td>
+                    <td>{order.service_group_name}</td>
+                    <td></td>
+                    <td>{order.act_description}</td>
+                    <td>{order.act_remarks}</td>
+                    <td>{order.act_rate}</td>
+                    <td>{order.act_quantity}</td>
+                    <td></td>
+                    <td>{order.tax}</td>
+                    <td>{order.amount}</td>
+                    <td>
+                      {/* <MdDeleteForever color='red' size={20} disabled={isremove} onClick={(e) =>handleRemove(order.charge_id)} /> */}
+                      <button
+                        onClick={() => handleRemove(order.charge_id)}
+                        disabled={isremove}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          padding: 0,
+                          cursor: isremove ? 'not-allowed' : 'pointer',
+                        }}
+                      >
+                        <MdDeleteForever color={isremove ? 'gray' : 'red'} size={20} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colspan={11}><b style={{ float: 'right' }}>Total Amount :</b></td>
+                  <td colspan={2}>{orders.reduce((acc, curr) => acc + parseFloat(curr.amount || 0), 0).toFixed(2)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
         )}
       </div>
-      
+
       {isLoading && (
         <center>
           <div className="loader">
@@ -1587,50 +1586,50 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
           </div>
         </center>
       )}
-      
-      <div className="row" style={{borderBottom: '1px solid #e0e0eb'}}>
+
+      <div className="row" style={{ borderBottom: '1px solid #e0e0eb' }}>
         <div className="col mt-3 mb-2">
           {/* Normal Charges Form */}
-          <form id="order_form" style={{borderBottom: '1px dashed black'}} onSubmit={(e) => {
-    e.preventDefault();
-    handleAddNormalCharge();
-  }}>
+          <form id="order_form" style={{ borderBottom: '1px dashed black' }} onSubmit={(e) => {
+            e.preventDefault();
+            handleAddNormalCharge();
+          }}>
             <center><h6 style={{ fontWeight: 'bold', fontSize: '19px' }}><b>Normal Charges</b></h6></center>
-            
+
             <input type="hidden" value={billData?.rate_plan} id="rate_plan2" />
             <input type="hidden" value={billData?.bill_id} id="bill_id2" />
             <input type="hidden" value={patient_id} id="patient_id2" />
             <input type="hidden" value={visit_id} id="visit_id2" />
-            
+
             <div className="row align-items-end mb-3">
               <div className="col-md-4">
                 <label style={{ fontWeight: 'bold' }}>
                   Items <span style={{ color: 'red' }}>*</span>:
                 </label>
                 <Select
-                    showSearch
-                    placeholder="Select service"
-                    className="custom-green-select"
-                    optionFilterProp="children"
-                    onChange={handleselectservice}
-                    value={selectedService}
-                    style={{ width: '100%' }}
-                    filterOption={(input, option) =>
-                      option.children.toLowerCase().includes(input.toLowerCase())
-                    }
-                    dropdownStyle={{
-                        backgroundColor: '#ffffff',
-                        border: '1px solid #00a65a',
-                    }}
-                    ref={normal_items}
-                    onKeyDown={(e) =>handleKeydownNormal(e , normal_date, normal_items)}
-                  >
-                    {serviceItems.map(item => (
-                      <Option key={item.id} value={item.id}>
-                        {item.name}
-                      </Option>
-                    ))}
-                  </Select>
+                  showSearch
+                  placeholder="Select service"
+                  className="custom-green-select"
+                  optionFilterProp="children"
+                  onChange={handleselectservice}
+                  value={selectedService}
+                  style={{ width: '100%' }}
+                  filterOption={(input, option) =>
+                    option.children.toLowerCase().includes(input.toLowerCase())
+                  }
+                  dropdownStyle={{
+                    backgroundColor: '#ffffff',
+                    border: '1px solid #00a65a',
+                  }}
+                  ref={normal_items}
+                  onKeyDown={(e) => handleKeydownNormal(e, normal_date, normal_items)}
+                >
+                  {serviceItems.map(item => (
+                    <Option key={item.id} value={item.id}>
+                      {item.name}
+                    </Option>
+                  ))}
+                </Select>
               </div>
 
               <div className="col-md-4">
@@ -1644,7 +1643,7 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
                   onChange={(value) => setNormalOrderDate(value)}
                   className="form-control"
                   ref={normal_date}
-                  onKeyDown={(e) =>handleKeydownNormal(e , normal_qty, normal_items)}
+                  onKeyDown={(e) => handleKeydownNormal(e, normal_qty, normal_items)}
                 />
               </div>
 
@@ -1658,7 +1657,7 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
                   step="0.1"
                   maxLength="5"
                   ref={normal_qty}
-                  onKeyDown={(e) =>handleKeydownNormal(e , normal_click, normal_date)}
+                  onKeyDown={(e) => handleKeydownNormal(e, normal_click, normal_date)}
                   required
                 />
               </div>
@@ -1666,19 +1665,19 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
             </div>
             <center>
               <div className="col-md-3 mb-3">
-                <button type="submit" style={{ width: '10%' , borderRadius: '16px' }} disabled={isStatus || disableNormalButton} className="btn btn-sm btn-primary w-100" ref={normal_click}>
+                <button type="submit" style={{ width: '10%', borderRadius: '16px' }} disabled={isStatus || disableNormalButton} className="btn btn-sm btn-primary w-100" ref={normal_click}>
                   Add Order
                 </button>
               </div>
             </center>
           </form>
-          
+
           {/* Doctor Charges Form */}
-         <form id="doctor_custom_form" onSubmit={(e)=>{
-             e.preventDefault();
-             handleAddDoctorCharge();
-           } 
-         }>
+          <form id="doctor_custom_form" onSubmit={(e) => {
+            e.preventDefault();
+            handleAddDoctorCharge();
+          }
+          }>
             <center className='mb-4 mt-4'><h6 style={{ fontWeight: 'bold', fontSize: '19px' }}><b>Doctor Charges</b></h6></center>
 
             <input type="hidden" value={billData?.rate_plan} id="rate_plan12" />
@@ -1706,14 +1705,14 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
                   }
                   placeholder="Select doctor"
                   ref={docter_docter}
-                  onKeyDown={(e) => handleKeydown(e, docter_consultation , null)}
+                  onKeyDown={(e) => handleKeydown(e, docter_consultation, null)}
                 />
               </div>
 
               <div className="col-md-3">
                 <label style={{ fontWeight: 'bold' }}>Consultation Type <span style={{ color: 'red' }}>*</span></label>
                 <Select
-                showSearch
+                  showSearch
                   options={consultationTypes.map(type => ({
                     value: type.consultation_type,
                     label: type.consultation_type
@@ -1729,7 +1728,7 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
                   } : null}
                   placeholder="Select type"
                   ref={docter_consultation}
-                  onKeyDown={(e) => handleKeydown(e, docter_amount,docter_docter)}
+                  onKeyDown={(e) => handleKeydown(e, docter_amount, docter_docter)}
                   required
                 />
               </div>
@@ -1742,13 +1741,13 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
                   value={doctorAmount}
                   onChange={(e) => setDoctorAmount(e.target.value)}
                   ref={docter_amount}
-                  onKeyDown={(e) => handleKeydown(e, docter_date,docter_consultation)}
+                  onKeyDown={(e) => handleKeydown(e, docter_date, docter_consultation)}
                   required
                 />
               </div>
-            {/* </div> */}
+              {/* </div> */}
 
-            {/* <div className="row mb-3"> */}
+              {/* <div className="row mb-3"> */}
               <div className="col-md-3">
                 <label style={{ fontWeight: 'bold' }}>Order Date <span style={{ color: 'red' }}>*</span></label>
                 {/* <input
@@ -1767,7 +1766,7 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
                   onChange={(value) => setOrderDateDoctor(value)}
                   className="form-control"
                   ref={docter_date}
-                  onKeyDown={(e) => handleKeydown(e,docter_qty,docter_amount)}
+                  onKeyDown={(e) => handleKeydown(e, docter_qty, docter_amount)}
                   required
                 />
               </div>
@@ -1780,7 +1779,7 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
                   value={quantity}
                   onChange={(e) => setQuantity(e.target.value)}
                   ref={docter_qty}
-                  onKeyDown={(e) => handleKeydown(e, docter_add,docter_date)}
+                  onKeyDown={(e) => handleKeydown(e, docter_add, docter_date)}
                   required
                 />
               </div>
@@ -1788,17 +1787,18 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
             </div>
             <center>
               <div className="col-md-3">
-                <button type="submit" style={{ width: '10%' , borderRadius: '16px' }} disabled={isStatus || disableDoctoraddButton} className="btn btn-sm btn-primary w-100" ref={docter_add}>
+                <button type="submit" style={{ width: '10%', borderRadius: '16px' }} disabled={isStatus || disableDoctoraddButton} className="btn btn-sm btn-primary w-100" ref={docter_add}>
                   Add Order
                 </button>
               </div>
-              </center>
+            </center>
           </form>
 
           {/* Bed Charges Form */}
-          <form id="bed_category_form" onSubmit={(e) =>{
+          <form id="bed_category_form" onSubmit={(e) => {
             e.preventDefault();
-            handleAddBedCharge();}}>
+            handleAddBedCharge();
+          }}>
             <center><h6 className='mt-3' style={{ fontWeight: 'bold', fontSize: '19px' }}><b>Bed Charges</b></h6></center>
 
             <input type="hidden" value={billData?.rate_plan} id="rate_plan5" />
@@ -1823,10 +1823,10 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
                   value={selectedBedCategory ? {
                     value: selectedBedCategory,
                     label: selectedBedCategory
-                  } : null }
+                  } : null}
                   style={{ width: '100%' }}
                   placeholder="Select bed category"
-                  onKeyDown={(e) => handleKeydownBadCharge(e, bad_bedNoRef,null)}
+                  onKeyDown={(e) => handleKeydownBadCharge(e, bad_bedNoRef, null)}
                   ref={bad_bedCategoryRef}
                   required
                 />
@@ -1841,7 +1841,7 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
                   onChange={(e) => setBadbadno(e.target.value)}
                   required
                   ref={bad_bedNoRef}
-                  onKeyDown={(e) => handleKeydownBadCharge(e, bad_orderDateRef,bad_bedCategoryRef)}
+                  onKeyDown={(e) => handleKeydownBadCharge(e, bad_orderDateRef, bad_bedCategoryRef)}
                 />
               </div>
 
@@ -1854,7 +1854,7 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
                   onChange={(e) => setOrderDateBad(e.target.value)}
                   ref={bad_orderDateRef}
                   required
-                  onKeyDown={(e) => handleKeydownBadCharge(e, bad_daysRef,bad_bedNoRef)}
+                  onKeyDown={(e) => handleKeydownBadCharge(e, bad_daysRef, bad_bedNoRef)}
                 />
               </div>
 
@@ -1868,152 +1868,153 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
                   ref={bad_daysRef}
                   step="0.1"
                   required
-                  onKeyDown={(e) => handleKeydownBadCharge(e, bad_submitBtnRef,bad_orderDateRef)}
+                  onKeyDown={(e) => handleKeydownBadCharge(e, bad_submitBtnRef, bad_orderDateRef)}
                 />
               </div>
             </div>
 
             <center>
               <div className="col-md-3">
-                <button type="submit" style={{ width: '10%' , borderRadius: '16px' }} disabled={isStatus || badaddbutton} className="btn btn-sm btn-primary w-100" ref={bad_submitBtnRef}>
+                <button type="submit" style={{ width: '10%', borderRadius: '16px' }} disabled={isStatus || badaddbutton} className="btn btn-sm btn-primary w-100" ref={bad_submitBtnRef}>
                   Add Order
                 </button>
               </div>
             </center>
           </form>
 
-          
+
           {/* Custom Charges Form */}
-          <form id="custom_charge_form" onSubmit={(e) =>{
+          <form id="custom_charge_form" onSubmit={(e) => {
             e.preventDefault();
-            handleAddCustomCharge();}}>
-              <center><h6 className='mt-3' style={{ fontWeight: 'bold', fontSize: '19px' }}><b>Custom Charges</b></h6></center>
+            handleAddCustomCharge();
+          }}>
+            <center><h6 className='mt-3' style={{ fontWeight: 'bold', fontSize: '19px' }}><b>Custom Charges</b></h6></center>
 
-              <input type="hidden" value={billData?.rate_plan} id="rate_plan6" />
-              <input type="hidden" value={billData?.bill_id} id="bill_id6" />
+            <input type="hidden" value={billData?.rate_plan} id="rate_plan6" />
+            <input type="hidden" value={billData?.bill_id} id="bill_id6" />
 
-              <div className="row mb-3">
-                <div className="col-md-3">
-                  <label><b>Department <span style={{ color: 'red' }}>*</span></b></label>
-                  <Select
-                    showSearch
-                    style={{ width: '100%' }}
-                    value={selectedServiceGroup}
-                    onChange={(value) => setSelectedServiceGroup(value)}
-                    ref={custom_deptRef}
-                    onKeyDown={(e) => handleKeydownCustome(e, custom_serviceSubGroupRef,null)}
-                    filterOption={(input, option) =>
-                      option.children.toLowerCase().includes(input.toLowerCase())
-                    }
-                    required
-                  >
-                    <Option value="">SELECT DEPARTMENT</Option>
-                    <Option value="4">REGISTRATION</Option>
-                    <Option value="5">LAB</Option>
-                    <Option value="10">XRAY</Option>
-                    <Option value="7">SCAN</Option>
-                    <Option value="8">DIALYSIS</Option>
-                    <Option value="9">OP</Option>
-                    <Option value="11">IP</Option>
-                  </Select>
-                </div>
-
-                <div className="col-md-3">
-                  <label><b>Service Sub Group <span style={{ color: 'red' }}>*</span></b></label>
-                  <Select
+            <div className="row mb-3">
+              <div className="col-md-3">
+                <label><b>Department <span style={{ color: 'red' }}>*</span></b></label>
+                <Select
                   showSearch
-                    //className="form-control"
-                    value={selectedServiceSubGroup}
-                    ref={custom_serviceSubGroupRef}
-                    onKeyDown={(e) => handleKeydownCustome(e, custom_descRef,custom_deptRef)}
-                    style={{ width: '100%' }}
-                    filterOption={(input, option) =>
-                       option.children.toLowerCase().includes(input.toLowerCase())
-                    }
-                    onChange={(value) => {
-                      setSelectedServiceSubGroup(value);
-                      const selected = serviceSubGroups.find(sg => sg.service_sub_group_id === value);
-                      setCustomDescription(selected?.service_sub_group_name || '');
-                    }}
-                    required
-                  >
-                    <Option value="">SELECT</Option>
-                    {serviceSubGroups.map(sg => (
-                      <Option key={sg.service_sub_group_id} value={sg.service_sub_group_id}>
-                        {sg.service_sub_group_name}
-                      </Option>
-                    ))}
-                  </Select>
-                </div>
-
-                <div className="col-md-3">
-                  <label><b>Description <span style={{ color: 'red' }}>*</span></b></label>
-                  <input
-                    type="text"
-                    className="form-control"
-                    value={customDescription}
-                    onChange={(e) => setCustomDescription(e.target.value)}
-                    ref={custom_descRef}
-                    onKeyDown={(e) => handleKeydownCustome(e, custom_amountRef,custom_serviceSubGroupRef)}
-                    required
-                  />
-                </div>
-
-                <div className="col-md-3">
-                  <label><b>Amount <span style={{ color: 'red' }}>*</span></b></label>
-                  <input
-                    type="number"
-                    className="form-control"
-                    value={customAmount}
-                    onChange={(e) => setCustomAmount(e.target.value)}
-                    ref={custom_amountRef}
-                    onKeyDown={(e) => handleKeydownCustome(e, custom_dateRef,custom_descRef)}
-                    required
-                  />
-                </div>
-
-                <div className="col-md-3">
-                  <label><b>Order Date <span style={{ color: 'red' }}>*</span></b></label>
-                  <input
-                    type="date"
-                    className="form-control"
-                    value={customeorderDate}
-                    onChange={(e) => setCustomeorderDate(e.target.value)}
-                    ref={custom_dateRef}
-                    onKeyDown={(e) => handleKeydownCustome(e, custom_qtyRef,custom_amountRef)}
-                    required
-                  />
-                </div>
-
-                <div className="col-md-3">
-                  <label><b>Qty <span style={{ color: 'red' }}>*</span></b></label>
-                  <input
-                    type="number"
-                    className="form-control"
-                    value={customQuantity}
-                    onChange={(e) => setCustomQuantity(e.target.value)}
-                    step="0.1"
-                    ref={custom_qtyRef}
-                    onKeyDown={(e) => handleKeydownCustome(e, custom_submitBtnRef,customeorderDate)}
-                    required
-                  />
-                </div>
+                  style={{ width: '100%' }}
+                  value={selectedServiceGroup}
+                  onChange={(value) => setSelectedServiceGroup(value)}
+                  ref={custom_deptRef}
+                  onKeyDown={(e) => handleKeydownCustome(e, custom_serviceSubGroupRef, null)}
+                  filterOption={(input, option) =>
+                    option.children.toLowerCase().includes(input.toLowerCase())
+                  }
+                  required
+                >
+                  <Option value="">SELECT DEPARTMENT</Option>
+                  <Option value="4">REGISTRATION</Option>
+                  <Option value="5">LAB</Option>
+                  <Option value="10">XRAY</Option>
+                  <Option value="7">SCAN</Option>
+                  <Option value="8">DIALYSIS</Option>
+                  <Option value="9">OP</Option>
+                  <Option value="11">IP</Option>
+                </Select>
               </div>
 
-              <center>
-                <div className="col-md-3">
-                  <button
-                    disabled={isStatus || disableCustomButton}
-                    type="submit"
-                    className="btn btn-sm btn-primary w-100"
-                    ref={custom_submitBtnRef}
-                    style={{ width: '10%' , borderRadius: '16px', color: 'white' }}
-                  >
-                    Add
-                  </button>
-                </div>
-              </center>
-            </form>
+              <div className="col-md-3">
+                <label><b>Service Sub Group <span style={{ color: 'red' }}>*</span></b></label>
+                <Select
+                  showSearch
+                  //className="form-control"
+                  value={selectedServiceSubGroup}
+                  ref={custom_serviceSubGroupRef}
+                  onKeyDown={(e) => handleKeydownCustome(e, custom_descRef, custom_deptRef)}
+                  style={{ width: '100%' }}
+                  filterOption={(input, option) =>
+                    option.children.toLowerCase().includes(input.toLowerCase())
+                  }
+                  onChange={(value) => {
+                    setSelectedServiceSubGroup(value);
+                    const selected = serviceSubGroups.find(sg => sg.service_sub_group_id === value);
+                    setCustomDescription(selected?.service_sub_group_name || '');
+                  }}
+                  required
+                >
+                  <Option value="">SELECT</Option>
+                  {serviceSubGroups.map(sg => (
+                    <Option key={sg.service_sub_group_id} value={sg.service_sub_group_id}>
+                      {sg.service_sub_group_name}
+                    </Option>
+                  ))}
+                </Select>
+              </div>
+
+              <div className="col-md-3">
+                <label><b>Description <span style={{ color: 'red' }}>*</span></b></label>
+                <input
+                  type="text"
+                  className="form-control"
+                  value={customDescription}
+                  onChange={(e) => setCustomDescription(e.target.value)}
+                  ref={custom_descRef}
+                  onKeyDown={(e) => handleKeydownCustome(e, custom_amountRef, custom_serviceSubGroupRef)}
+                  required
+                />
+              </div>
+
+              <div className="col-md-3">
+                <label><b>Amount <span style={{ color: 'red' }}>*</span></b></label>
+                <input
+                  type="number"
+                  className="form-control"
+                  value={customAmount}
+                  onChange={(e) => setCustomAmount(e.target.value)}
+                  ref={custom_amountRef}
+                  onKeyDown={(e) => handleKeydownCustome(e, custom_dateRef, custom_descRef)}
+                  required
+                />
+              </div>
+
+              <div className="col-md-3">
+                <label><b>Order Date <span style={{ color: 'red' }}>*</span></b></label>
+                <input
+                  type="date"
+                  className="form-control"
+                  value={customeorderDate}
+                  onChange={(e) => setCustomeorderDate(e.target.value)}
+                  ref={custom_dateRef}
+                  onKeyDown={(e) => handleKeydownCustome(e, custom_qtyRef, custom_amountRef)}
+                  required
+                />
+              </div>
+
+              <div className="col-md-3">
+                <label><b>Qty <span style={{ color: 'red' }}>*</span></b></label>
+                <input
+                  type="number"
+                  className="form-control"
+                  value={customQuantity}
+                  onChange={(e) => setCustomQuantity(e.target.value)}
+                  step="0.1"
+                  ref={custom_qtyRef}
+                  onKeyDown={(e) => handleKeydownCustome(e, custom_submitBtnRef, customeorderDate)}
+                  required
+                />
+              </div>
+            </div>
+
+            <center>
+              <div className="col-md-3">
+                <button
+                  disabled={isStatus || disableCustomButton}
+                  type="submit"
+                  className="btn btn-sm btn-primary w-100"
+                  ref={custom_submitBtnRef}
+                  style={{ width: '10%', borderRadius: '16px', color: 'white' }}
+                >
+                  Add
+                </button>
+              </div>
+            </center>
+          </form>
 
         </div>
       </div>
@@ -2021,21 +2022,21 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
   );
 
   const renderAssignBed = () => (
-    <div className="tabcontent" style={{display: activeTab === 'Tokyo' ? 'block' : 'none'}}>
+    <div className="tabcontent" style={{ display: activeTab === 'Tokyo' ? 'block' : 'none' }}>
       <div className="container-fluid">
         <div className="row">
           <div className="col">
             <form id="bed_assign_form" onSubmit={handleBedAssign}>
               <center><h6 style={{ fontWeight: 'bold', fontSize: '19px' }}>Assign Bed</h6></center>
-              
+
               <input type="hidden" value={billData?.rate_plan} id="rate_plan9" />
               <input type="hidden" value={billData?.bill_id} id="bill_id9" />
-              
-              <table style={{borderCollapse: 'separate', borderSpacing: '0 1em'}}>
+
+              <table style={{ borderCollapse: 'separate', borderSpacing: '0 1em' }}>
                 <tbody>
                   <tr>
-                    <td style={{width: '8%'}}>Bed Category<span style={{color: 'red'}}>*</span></td>
-                    <td style={{width: '10%'}}>
+                    <td style={{ width: '8%' }}>Bed Category<span style={{ color: 'red' }}>*</span></td>
+                    <td style={{ width: '10%' }}>
                       <Select
                         options={bedCategories.map(bed => ({
                           value: bed.bed_type_name,
@@ -2051,8 +2052,8 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
                         required
                       />
                     </td>
-                    <td style={{width: '8%'}}>Ward No<span style={{color: 'red'}}>*</span></td>
-                    <td style={{width: '10%'}}>
+                    <td style={{ width: '8%' }}>Ward No<span style={{ color: 'red' }}>*</span></td>
+                    <td style={{ width: '10%' }}>
                       <Select
                         options={wards.map(ward => ({
                           value: ward.ward_no,
@@ -2068,8 +2069,8 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
                         required
                       />
                     </td>
-                    <td style={{width: '8%'}}>Bed No<span style={{color: 'red'}}>*</span></td>
-                    <td style={{width: '10%'}}>
+                    <td style={{ width: '8%' }}>Bed No<span style={{ color: 'red' }}>*</span></td>
+                    <td style={{ width: '10%' }}>
                       <Select
                         options={beds.map(bed => ({
                           value: bed.bed_id,
@@ -2087,28 +2088,28 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
                     </td>
                   </tr>
                   <tr>
-                    <td style={{width: '8%'}}>Admission Date<span style={{color: 'red'}}>*</span>:</td>
-                    <td style={{width: '10%'}}>
-                      <Input 
-                        type="date" 
-                        value={new Date().toISOString().split('T')[0]} 
-                        style={{width: '175px'}} 
-                        required 
+                    <td style={{ width: '8%' }}>Admission Date<span style={{ color: 'red' }}>*</span>:</td>
+                    <td style={{ width: '10%' }}>
+                      <Input
+                        type="date"
+                        value={new Date().toISOString().split('T')[0]}
+                        style={{ width: '175px' }}
+                        required
                       />
                     </td>
-                    <td style={{width: '6%'}}>Admission Time <span style={{color: 'red'}}>*</span>:</td>
-                    <td style={{width: '10%'}}>
-                      <Input 
-                        type="text" 
-                        value={new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})} 
-                        required 
-                        readOnly 
+                    <td style={{ width: '6%' }}>Admission Time <span style={{ color: 'red' }}>*</span>:</td>
+                    <td style={{ width: '10%' }}>
+                      <Input
+                        type="text"
+                        value={new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        required
+                        readOnly
                       />
                     </td>
                   </tr>
                   <tr>
                     <td colSpan="6" align="center">
-                      <button type="submit"  style={{ width: '10%' , borderRadius: '16px', color: 'white' }} disabled={isStatus} className="btn btn-sm btn-success">
+                      <button type="submit" style={{ width: '10%', borderRadius: '16px', color: 'white' }} disabled={isStatus} className="btn btn-sm btn-success">
                         Assign
                       </button>
                     </td>
@@ -2118,10 +2119,10 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
             </form>
           </div>
         </div>
-        
+
         <div className="row">
           <div className="col">
-            <div id="total_bed" style={{marginBottom: '60px'}}></div>
+            <div id="total_bed" style={{ marginBottom: '60px' }}></div>
           </div>
         </div>
       </div>
@@ -2130,12 +2131,12 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
 
   return (
     <div className="right_col" role="main">
-      <table style={{width: '100%', borderCollapse: 'separate'}}>
+      <table style={{ width: '100%', borderCollapse: 'separate' }}>
         <tbody>
           <tr>
-            <td style={{width: '80%', padding: '1px'}}>
+            <td style={{ width: '80%', padding: '1px' }}>
               <div className="text-center align-self-center">
-                <h4 style={{marginBottom: '20px'}}>
+                <h4 style={{ marginBottom: '20px' }}>
                   <b style={{
                     fontSize: '30px',
                     background: 'linear-gradient(270deg, purple, aqua, blue, purple)',
@@ -2149,14 +2150,14 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
                 </h4>
                 <div style={{ textAlign: 'center', alignItems: 'center' }}>
                   <button className="btn btn-sm btn-success" onClick={() => navigate(-1)}>
-                      BACK TO DASHBOARD
+                    BACK TO DASHBOARD
                   </button>
                 </div>
               </div>
             </td>
             {isClaim == 1 && (
-              <td style={{width: '20%', padding: '1px'}}>
-                <div className="d-flex justify-content-end claim-container" style={{width: '80%'}}>
+              <td style={{ width: '20%', padding: '1px' }}>
+                <div className="d-flex justify-content-end claim-container" style={{ width: '80%' }}>
                   <h4 style={{
                     fontFamily: 'fantasy',
                     fontWeight: '500',
@@ -2175,42 +2176,42 @@ const isStatus = (billData?.status == 'closed' || billData?.status == 'cancelled
           </tr>
         </tbody>
       </table>
-      
+
       {/* Tabs */}
       <div className="tab">
-        <button 
-          className={`tablinks ${activeTab === 'London' ? 'active' : ''}`} 
+        <button
+          className={`tablinks ${activeTab === 'London' ? 'active' : ''}`}
           onClick={() => handleTabChange('London')}
         >
           Patient Info
         </button>
-        <button 
-          className={`tablinks ${activeTab === 'Paris' ? 'active' : ''}`} 
+        <button
+          className={`tablinks ${activeTab === 'Paris' ? 'active' : ''}`}
           onClick={() => handleTabChange('Paris')}
           id="defaultOpen"
         >
           Billing
         </button>
-        <button 
-          className={`tablinks ${activeTab === 'order' ? 'active' : ''}`} 
+        <button
+          className={`tablinks ${activeTab === 'order' ? 'active' : ''}`}
           onClick={() => handleTabChange('order')}
         >
           Add Order
         </button>
-        <button 
-          className={`tablinks ${activeTab === 'Tokyo' ? 'active' : ''}`} 
+        <button
+          className={`tablinks ${activeTab === 'Tokyo' ? 'active' : ''}`}
           onClick={() => handleTabChange('Tokyo')}
         >
           Assign Bed
         </button>
       </div>
-      
+
       {/* Tab Content */}
       {renderPatientInfo()}
       {renderBilling()}
       {renderAddOrder()}
       {renderAssignBed()}
-      
+
       <style>{`
         .tab {
           overflow: hidden;

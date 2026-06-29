@@ -14,6 +14,7 @@ import {
     Table as AntTable,
     Tag,
     Tabs,
+    AutoComplete,
 } from "antd";
 import axios from "axios";
 import moment from "moment";
@@ -119,10 +120,136 @@ const serializeDuration = (value, unit) => {
     return `${value} ${unit}`;
 };
 
-const calculateTotalQty = (frequency, duration) => {
-    const freqObj = parseFrequency(frequency);
-    const durObj = parseDuration(duration);
 
+
+const guessFormat = (medicineName) => {
+    let guessedFormat = "Tablet";
+    if (!medicineName) return guessedFormat;
+    const lowerName = medicineName.toLowerCase();
+    if (lowerName.includes("syr") || lowerName.includes("syrup") || lowerName.includes("liquid") || lowerName.includes("suspension") || lowerName.includes("drops")) {
+        guessedFormat = "Syrup";
+    } else if (lowerName.includes("inj") || lowerName.includes("injection") || lowerName.includes("vial") || lowerName.includes("amp") || lowerName.includes("iv ") || lowerName.includes("im ") || lowerName.includes("infusion")) {
+        guessedFormat = "Injection";
+    } else if (lowerName.includes("cap") || lowerName.includes("capsule")) {
+        guessedFormat = "Capsule";
+    } else if (lowerName.includes("tab") || lowerName.includes("tablet")) {
+        guessedFormat = "Tablet";
+    } else if (lowerName.includes("oint") || lowerName.includes("ointment") || lowerName.includes("cream") || lowerName.includes("gel") || lowerName.includes("lotion")) {
+        guessedFormat = "Ointment";
+    } else if (lowerName.includes("ext") || lowerName.includes("external")) {
+        guessedFormat = "Ext. Use";
+    }
+    return guessedFormat;
+};
+
+const guessFrequencyType = (frequencyStr, format = "Tablet") => {
+    if (!frequencyStr) {
+        return "STANDARD";
+    }
+
+    const freqLower = frequencyStr.toLowerCase();
+
+    // 1. ONCE
+    if (freqLower.includes("stat") || freqLower.includes("once now") || freqLower.includes("single") || freqLower.includes("now") || freqLower.includes("one time")) {
+        return "ONCE";
+    }
+
+    // 2. INTERVAL
+    if (freqLower.includes("hour") || freqLower.includes("hr") || freqLower.includes("minute") || freqLower.includes("min") || freqLower.includes("interval")) {
+        return "INTERVAL";
+    }
+    if (freqLower.includes("every") && !freqLower.includes("week") && !freqLower.includes("month") && !freqLower.includes("monday") && !freqLower.includes("tuesday") && !freqLower.includes("wednesday") && !freqLower.includes("thursday") && !freqLower.includes("friday") && !freqLower.includes("saturday") && !freqLower.includes("sunday")) {
+        return "INTERVAL";
+    }
+
+    // 3. PRN (As Needed)
+    if (freqLower.includes("needed") || freqLower.includes("required") || freqLower.includes("sos") || freqLower.includes("pain") || freqLower.includes("wheezing") || freqLower.includes("directed")) {
+        return "PRN";
+    }
+
+    // 4. PERIODIC
+    if (freqLower.includes("daily") || freqLower.includes("once daily") || freqLower.includes("weekly") || freqLower.includes("monthly") || freqLower.includes("alternate") || freqLower.includes("alt") || freqLower.includes("week") || freqLower.includes("month") || freqLower.includes("every monday") || freqLower.includes("every 2 weeks")) {
+        return "PERIODIC";
+    }
+
+    // 5. STANDARD
+    if (freqLower.includes("morning") || freqLower.includes("noon") || freqLower.includes("afternoon") || freqLower.includes("evening") || freqLower.includes("night") || freqLower.includes("-") || freqLower.includes("+")) {
+        return "STANDARD";
+    }
+
+    return "STANDARD";
+};
+
+const calculateTotalQty = (frequency, duration, frequencyType = "STANDARD", format = "Tablet") => {
+    const durObj = parseDuration(duration);
+    const durValue = parseFloat(durObj.value) || 0;
+    let days = durValue;
+    if (durObj.unit === "Weeks") {
+        days = durValue * 7;
+    } else if (durObj.unit === "Months") {
+        days = durValue * 30;
+    }
+
+    const type = (frequencyType || "STANDARD").toUpperCase();
+
+    if (type === "ONCE") {
+        let qty = 1;
+        const match = (frequency || "").match(/(\d+(?:\.\d+)?)/);
+        if (match) {
+            qty = parseFloat(match[1]) || 1;
+        }
+        return qty > 0 ? qty : 0;
+    }
+
+    if (type === "PRN") {
+        let dose = 1;
+        const match = (frequency || "").match(/(\d+(?:\.\d+)?)/);
+        if (match) {
+            dose = parseFloat(match[1]) || 1;
+        }
+        const qty = Math.ceil(dose * days);
+        return qty > 0 ? qty : 0;
+    }
+
+    if (type === "INTERVAL") {
+        const freqLower = (frequency || "").toLowerCase();
+        let hours = 24;
+        const match = freqLower.match(/(?:every\s*)?(\d+)\s*(?:hour|hr|minute|min)/);
+        if (match) {
+            const num = parseFloat(match[1]) || 24;
+            if (freqLower.includes("minute") || freqLower.includes("min")) {
+                hours = num / 60;
+            } else {
+                hours = num;
+            }
+        }
+        let dailyDoses = 24 / (hours || 24);
+        if (dailyDoses < 1) dailyDoses = 1;
+        const qty = Math.ceil(dailyDoses * days);
+        return qty > 0 ? qty : 0;
+    }
+
+    if (type === "PERIODIC") {
+        const freqLower = (frequency || "").toLowerCase();
+        if (freqLower.includes("weekly")) {
+            return Math.ceil((days / 7) * 1);
+        } else if (freqLower.includes("monthly")) {
+            return Math.ceil((days / 30) * 1);
+        } else if (freqLower.includes("every 2 weeks") || freqLower.includes("every 2-weeks") || freqLower.includes("every two weeks")) {
+            return Math.ceil((days / 14) * 1);
+        } else if (freqLower.includes("alternate") || freqLower.includes("alt")) {
+            return Math.ceil(days / 2);
+        } else {
+            let dose = 1;
+            const match = freqLower.match(/(\d+(?:\.\d+)?)/);
+            if (match) dose = parseFloat(match[1]) || 1;
+            const qty = Math.ceil(dose * days);
+            return qty > 0 ? qty : 0;
+        }
+    }
+
+    // STANDARD
+    const freqObj = parseFrequency(frequency);
     const morning = parseFloat(freqObj.morning) || 0;
     const afternoon = parseFloat(freqObj.afternoon) || 0;
     const evening = parseFloat(freqObj.evening) || 0;
@@ -130,21 +257,23 @@ const calculateTotalQty = (frequency, duration) => {
 
     let dailyDose = morning + afternoon + evening + night;
     if (dailyDose === 0 && frequency && frequency.trim() !== "") {
-        const match = frequency.match(/(\d+(?:\.\d+)?)/);
-        if (match) {
-            dailyDose = parseFloat(match[1]) || 1;
+        const freqLower = frequency.toLowerCase();
+        let partsCount = 0;
+        if (freqLower.includes("morning")) partsCount++;
+        if (freqLower.includes("noon") || freqLower.includes("afternoon")) partsCount++;
+        if (freqLower.includes("evening")) partsCount++;
+        if (freqLower.includes("night")) partsCount++;
+
+        if (partsCount > 0) {
+            dailyDose = partsCount;
         } else {
-            dailyDose = 1;
+            const match = frequency.match(/(\d+(?:\.\d+)?)/);
+            if (match) {
+                dailyDose = parseFloat(match[1]) || 1;
+            } else {
+                dailyDose = 1;
+            }
         }
-    }
-
-    const durValue = parseFloat(durObj.value) || 0;
-
-    let days = durValue;
-    if (durObj.unit === "Weeks") {
-        days = durValue * 7;
-    } else if (durObj.unit === "Months") {
-        days = durValue * 30;
     }
 
     const qty = Math.ceil(dailyDose * days);
@@ -173,7 +302,7 @@ const SectionCard = ({ title, color, icon, children, extra }) => {
             borderRadius: "14px",
             boxShadow: "0 1px 4px rgba(0,0,0,0.07), 0 4px 16px rgba(0,0,0,0.04)",
             marginBottom: "24px",
-            overflow: "hidden",
+            overflow: "visible",
             border: "1px solid #e8e8e8"
         }}>
             <div style={{
@@ -183,7 +312,9 @@ const SectionCard = ({ title, color, icon, children, extra }) => {
                 padding: "14px 22px",
                 background: color,
                 borderLeft: "5px solid rgba(0,0,0,0.15)",
-                borderBottom: "1px solid #e8e8e8"
+                borderBottom: "1px solid #e8e8e8",
+                borderTopLeftRadius: "13px",
+                borderTopRightRadius: "13px"
             }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                     {icon && <span style={{ fontSize: "18px" }}>{icon}</span>}
@@ -258,7 +389,7 @@ const DoctorPrescriptionEntry = () => {
 
     // Dynamic Medicines and Lab Tests States
     const [medicines, setMedicines] = useState([
-        { medicine_code: "", medicine_name: "", dosage: "", frequency: "", duration: "" },
+        { medicine_code: "", medicine_name: "", dosage: "", frequency: "0-0-0-0 (After Food)", duration: "", format: "Tablet", frequency_type: "STANDARD" },
     ]);
     const [medicineOptions, setMedicineOptions] = useState([]);
     const [labTests, setLabTests] = useState([]);
@@ -299,6 +430,26 @@ const DoctorPrescriptionEntry = () => {
     const [listeningField, setListeningField] = useState(null);
     const [recognition, setRecognition] = useState(null);
     const activeFieldRef = React.useRef(null);
+
+    // Notes autocomplete states
+    const [mentionTrigger, setMentionTrigger] = useState(null); // '#' or '@' or null
+    const [mentionSearch, setMentionSearch] = useState("");
+    const [mentionIndex, setMentionIndex] = useState(-1);
+    const [mentionSuggestions, setMentionSuggestions] = useState([]);
+    const [mentionSelectedIndex, setMentionSelectedIndex] = useState(0);
+    const [mentionLoading, setMentionLoading] = useState(false);
+    const [notesMedicines, setNotesMedicines] = useState([]);
+    const [notesDiagnostics, setNotesDiagnostics] = useState([]);
+
+    // Scroll active item into view during arrow key navigation
+    useEffect(() => {
+        if (mentionTrigger && mentionSuggestions.length > 0) {
+            const activeEl = document.querySelector(".notes-autocomplete-dropdown .autocomplete-item.active");
+            if (activeEl) {
+                activeEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
+            }
+        }
+    }, [mentionSelectedIndex, mentionTrigger, mentionSuggestions]);
 
     // Watch Vitals for BMI
     const weightVal = Form.useWatch("weight", form);
@@ -462,6 +613,168 @@ const DoctorPrescriptionEntry = () => {
         }
     };
 
+    // Notes autocomplete handlers
+    const handleNotesChange = async (e) => {
+        const val = e.target.value;
+        const cursor = e.target.selectionStart;
+
+        let trigger = null;
+        let index = -1;
+
+        for (let i = cursor - 1; i >= 0; i--) {
+            const char = val[i];
+            if (char === " " || char === "\n") {
+                break;
+            }
+            if (char === "#" || char === "@") {
+                if (i === 0 || val[i - 1] === " " || val[i - 1] === "\n") {
+                    trigger = char;
+                    index = i;
+                }
+                break;
+            }
+        }
+
+        if (trigger) {
+            const query = val.substring(index + 1, cursor);
+            if (trigger !== mentionTrigger || query !== mentionSearch) {
+                setMentionTrigger(trigger);
+                setMentionSearch(query);
+                setMentionIndex(index);
+                setMentionSelectedIndex(0);
+
+                if (trigger === "#") {
+                    if (query.length >= 2) {
+                        setMentionLoading(true);
+                        try {
+                            const res = await axios.get(
+                                `${NODE_BASE_URL}/doctor/medicine_search?query=${query}`
+                            );
+                            setMentionSuggestions(res.data.medicines || []);
+                        } catch (error) {
+                            console.error("Autocomplete medicine search failed", error);
+                        } finally {
+                            setMentionLoading(false);
+                        }
+                    } else {
+                        setMentionSuggestions([]);
+                    }
+                } else if (trigger === "@") {
+                    const filtered = labTests.filter(test =>
+                        (test.name || "").toLowerCase().includes(query.toLowerCase())
+                    );
+                    setMentionSuggestions(filtered);
+                }
+            }
+        } else {
+            setMentionTrigger(null);
+            setMentionSearch("");
+            setMentionIndex(-1);
+            setMentionSuggestions([]);
+        }
+    };
+
+    const handleNotesKeyDown = (e) => {
+        if (!mentionTrigger || mentionSuggestions.length === 0) return;
+
+        if (e.key === "ArrowDown") {
+            e.preventDefault();
+            setMentionSelectedIndex((prev) =>
+                prev + 1 >= mentionSuggestions.length ? 0 : prev + 1
+            );
+        } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            setMentionSelectedIndex((prev) =>
+                prev - 1 < 0 ? mentionSuggestions.length - 1 : prev - 1
+            );
+        } else if (e.key === "Enter") {
+            e.preventDefault();
+            const selectedItem = mentionSuggestions[mentionSelectedIndex];
+            if (selectedItem) {
+                selectMentionItem(selectedItem);
+            }
+        } else if (e.key === "Escape") {
+            e.preventDefault();
+            setMentionTrigger(null);
+            setMentionSuggestions([]);
+        }
+    };
+
+    const handleNotesKeyUp = (e) => {
+        if (["ArrowUp", "ArrowDown", "Enter", "Escape"].includes(e.key)) {
+            return;
+        }
+        handleNotesChange(e);
+    };
+
+    const selectMentionItem = (item) => {
+        const currentText = form.getFieldValue("casuality_notes") || "";
+        const queryLength = 1 + mentionSearch.length;
+        const beforeText = currentText.substring(0, mentionIndex);
+        const afterText = currentText.substring(mentionIndex + queryLength);
+
+        let insertedName = "";
+        if (mentionTrigger === "#") {
+            insertedName = "#" + item.name;
+            setNotesMedicines(prev => {
+                const exists = prev.some(m => m.medicine_code === item.medicine_code || m.name.toLowerCase() === item.name.toLowerCase());
+                if (exists) return prev;
+                return [...prev, { medicine_code: item.medicine_code || "", name: item.name }];
+            });
+        } else if (mentionTrigger === "@") {
+            insertedName = "@" + item.name;
+            setNotesDiagnostics(prev => {
+                const exists = prev.some(t => t.id === item.id || t.name.toLowerCase() === item.name.toLowerCase());
+                if (exists) return prev;
+                return [...prev, { id: item.id || "", name: item.name }];
+            });
+        }
+
+        const newText = beforeText + insertedName + " " + afterText;
+        form.setFieldsValue({ casuality_notes: newText });
+
+        setMentionTrigger(null);
+        setMentionSearch("");
+        setMentionIndex(-1);
+        setMentionSuggestions([]);
+
+        setTimeout(() => {
+            const element = document.getElementById("casuality_notes");
+            if (element) {
+                const textarea = element.tagName === "TEXTAREA" ? element : element.querySelector("textarea");
+                if (textarea) {
+                    textarea.focus();
+                    if (typeof textarea.setSelectionRange === "function") {
+                        const newCursorPos = mentionIndex + insertedName.length + 1;
+                        textarea.setSelectionRange(newCursorPos, newCursorPos);
+                    }
+                }
+            }
+        }, 10);
+    };
+
+    const removeTagFromNotes = (tagName, trigger = "#") => {
+        if (!tagName) return;
+        const currentNotes = form.getFieldValue("casuality_notes") || "";
+        const tag = `${trigger}${tagName}`;
+        
+        const lines = currentNotes.split(/\r?\n/);
+        const newLines = lines.map(line => {
+            if (line.trim().toLowerCase() === tag.toLowerCase()) {
+                return "";
+            }
+            const escapedTag = tag.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
+            const regex = new RegExp(`(^|\\s)${escapedTag}(\\s|$)`, "gi");
+            return line.replace(regex, "$1$2").replace(/\s{2,}/g, " ").trim();
+        });
+        
+        const newNotes = newLines
+            .filter(line => line.trim().length > 0)
+            .join('\n');
+            
+        form.setFieldsValue({ casuality_notes: newNotes });
+    };
+
     // Load Patient Profile & Prescription
     const fetchPatientInfo = async () => {
         try {
@@ -544,7 +857,17 @@ const DoctorPrescriptionEntry = () => {
                 });
 
                 if (prescription.medicines && prescription.medicines.length > 0) {
-                    setMedicines(prescription.medicines);
+                    const loadedMedicines = prescription.medicines.map(med => {
+                        let guessedFormat = med.format || guessFormat(med.medicine_name);
+                        let guessedFrequencyType = med.frequency_type || guessFrequencyType(med.frequency, guessedFormat);
+
+                        return {
+                            ...med,
+                            format: guessedFormat,
+                            frequency_type: guessedFrequencyType
+                        };
+                    });
+                    setMedicines(loadedMedicines);
                 }
                 if (prescription.lab_tests && prescription.lab_tests.length > 0) {
                     setSelectedLabTests(prescription.lab_tests);
@@ -552,7 +875,27 @@ const DoctorPrescriptionEntry = () => {
                 if (Array.isArray(prescription.allergies)) {
                     setAllergies(prescription.allergies);
                 }
+                if (prescription.new_medicines) {
+                    try {
+                        setNotesMedicines(typeof prescription.new_medicines === 'string' ? JSON.parse(prescription.new_medicines) : prescription.new_medicines);
+                    } catch (e) {
+                        setNotesMedicines([]);
+                    }
+                } else {
+                    setNotesMedicines([]);
+                }
+                if (prescription.lab_investigations) {
+                    try {
+                        setNotesDiagnostics(typeof prescription.lab_investigations === 'string' ? JSON.parse(prescription.lab_investigations) : prescription.lab_investigations);
+                    } catch (e) {
+                        setNotesDiagnostics([]);
+                    }
+                } else {
+                    setNotesDiagnostics([]);
+                }
             } else {
+                setNotesMedicines([]);
+                setNotesDiagnostics([]);
                 const pCat = res.data.patient?.patient_category;
                 const parsedCategory = pCat ? String(pCat) : undefined;
 
@@ -594,11 +937,15 @@ const DoctorPrescriptionEntry = () => {
     const addMedicineRow = () => {
         setMedicines([
             ...medicines,
-            { medicine_code: "", medicine_name: "", dosage: "", frequency: "", duration: "" },
+            { medicine_code: "", medicine_name: "", dosage: "", frequency: "1-0-0-0 (After Food)", duration: "", format: "Tablet", frequency_type: "STANDARD" },
         ]);
     };
 
     const removeMedicineRow = (index) => {
+        const removedMed = medicines[index];
+        if (removedMed && removedMed.medicine_name) {
+            removeTagFromNotes(removedMed.medicine_name, "#");
+        }
         const newMedicines = medicines.filter((_, i) => i !== index);
         setMedicines(newMedicines);
     };
@@ -606,7 +953,11 @@ const DoctorPrescriptionEntry = () => {
     const updateMedicineRow = (index, field, value) => {
         setMedicines(prevMedicines => {
             const newMedicines = [...prevMedicines];
-            newMedicines[index] = { ...newMedicines[index], [field]: value };
+            const updatedRow = { ...newMedicines[index], [field]: value };
+            if (field === "frequency" || field === "duration" || field === "format" || field === "frequency_type") {
+                updatedRow.total_qty = calculateTotalQty(updatedRow.frequency, updatedRow.duration, updatedRow.frequency_type, updatedRow.format);
+            }
+            newMedicines[index] = updatedRow;
             return newMedicines;
         });
     };
@@ -705,7 +1056,7 @@ const DoctorPrescriptionEntry = () => {
             const list = res.data.bills_list || res.data.history || [];
             if (list.length > 0) {
                 const sorted = [...list].sort((a, b) => b.id - a.id);
-                handleViewBill(sorted[0].id);
+                handleViewBill(sorted[0].invoice_no, 1);
             } else {
                 message.warning("No medicine bills found for this patient");
             }
@@ -760,10 +1111,16 @@ const DoctorPrescriptionEntry = () => {
     const handleRefreshForm = () => {
         form.resetFields();
         setMedicines([
-            { medicine_code: "", medicine_name: "", dosage: "", frequency: "", duration: "" },
+            { medicine_code: "", medicine_name: "", dosage: "", frequency: "", duration: "", format: "Tablet", frequency_type: "STANDARD" },
         ]);
         setSelectedLabTests([]);
         setAllergies([]);
+        setNotesMedicines([]);
+        setNotesDiagnostics([]);
+        setMentionTrigger(null);
+        setMentionSearch("");
+        setMentionIndex(-1);
+        setMentionSuggestions([]);
         if (patientInfo) {
             const pCat = patientInfo.patient_category;
             const parsedCategory = pCat ? String(pCat) : undefined;
@@ -903,13 +1260,14 @@ const DoctorPrescriptionEntry = () => {
                 .filter((m) => m.medicine_name && m.medicine_name.trim() !== "")
                 .map((m) => ({
                     ...m,
-                    total_qty: calculateTotalQty(m.frequency, m.duration)
+                    total_qty: m.total_qty !== undefined && m.total_qty !== ""
+                        ? parseFloat(m.total_qty) || 0
+                        : calculateTotalQty(m.frequency, m.duration, m.frequency_type, m.format)
                 }));
-            if (validMedicines.length === 0) {
-                message.warning("Please add at least one medicine");
-                setLoading(false);
-                return;
-            }
+
+            const notesText = (values.casuality_notes || "").toLowerCase();
+            const filteredMeds = notesMedicines.filter(m => notesText.includes(`#${m.name.toLowerCase()}`));
+            const filteredDiag = notesDiagnostics.filter(t => notesText.includes(`@${t.name.toLowerCase()}`));
 
             const prescriptionData = {
                 visit_id,
@@ -957,8 +1315,8 @@ const DoctorPrescriptionEntry = () => {
                 pa: values.pa,
                 systemic_others: values.systemic_others,
                 casuality_notes: values.casuality_notes,
-                new_medicines: "",
-                lab_investigations: "",
+                new_medicines: JSON.stringify(filteredMeds),
+                lab_investigations: JSON.stringify(filteredDiag),
                 diet_advice: values.diet_advice,
                 rest_advice: values.rest_advice,
                 next_visit_date: values.next_visit_date
@@ -1005,16 +1363,41 @@ const DoctorPrescriptionEntry = () => {
                 .filter((m) => m.medicine_name && m.medicine_name.trim() !== "")
                 .map((m) => ({
                     ...m,
-                    total_qty: calculateTotalQty(m.frequency, m.duration)
+                    total_qty: m.total_qty !== undefined && m.total_qty !== ""
+                        ? parseFloat(m.total_qty) || 0
+                        : calculateTotalQty(m.frequency, m.duration, m.frequency_type, m.format)
                 }));
-            if (validMedicines.length === 0) {
-                message.warning("Please add at least one medicine");
-                return;
-            }
+
+            const notesText = (values.casuality_notes || "").toLowerCase();
+            const filteredMeds = notesMedicines.filter(m => notesText.includes(`#${m.name.toLowerCase()}`));
+            const filteredDiag = notesDiagnostics.filter(t => notesText.includes(`@${t.name.toLowerCase()}`));
+
+            const mappedNotesMeds = filteredMeds.map(m => ({
+                medicine_code: m.medicine_code,
+                medicine_name: m.name,
+                dosage: "-",
+                frequency: "-",
+                duration: "-",
+                total_qty: "-"
+            }));
+
+            const allPrintMedicines = [
+                ...validMedicines,
+                ...mappedNotesMeds
+            ];
+
+            const mappedNotesDiag = filteredDiag.map(t => ({
+                test_code: t.id,
+                test_name: t.name
+            }));
+
+            const allPrintDiag = [
+                ...selectedLabTests,
+                ...mappedNotesDiag
+            ];
 
             setLoading(true);
 
-            // Save first
             const prescriptionData = {
                 visit_id,
                 patient_id,
@@ -1061,8 +1444,8 @@ const DoctorPrescriptionEntry = () => {
                 pa: values.pa,
                 systemic_others: values.systemic_others,
                 casuality_notes: values.casuality_notes,
-                new_medicines: "",
-                lab_investigations: "",
+                new_medicines: JSON.stringify(filteredMeds),
+                lab_investigations: JSON.stringify(filteredDiag),
                 diet_advice: values.diet_advice,
                 rest_advice: values.rest_advice,
                 next_visit_date: values.next_visit_date
@@ -1265,7 +1648,7 @@ const DoctorPrescriptionEntry = () => {
 
             // Systemic Examination
             const hasSystemic = values.respiratory || values.cvs || values.cns || values.pa || values.systemic_others;
-            if (hasSystemic) {
+            if (includeSymptoms && hasSystemic) {
                 yPos = checkPageBreak(yPos, 15);
                 doc.setFont("helvetica", "bold");
                 doc.text("Systemic Examination:", 10, yPos);
@@ -1358,9 +1741,9 @@ const DoctorPrescriptionEntry = () => {
             autoTable(doc, {
                 startY: yPos,
                 head: [['S.No', 'Medicine Name', 'Dosage', 'Frequency', 'Duration', 'Qty']],
-                body: validMedicines.map((med, index) => [
+                body: allPrintMedicines.map((med, index) => [
                     index + 1,
-                    med.medicine_name,
+                    med.medicine_name || "-",
                     med.dosage || "-",
                     med.frequency || "-",
                     med.duration || "-",
@@ -1399,13 +1782,13 @@ const DoctorPrescriptionEntry = () => {
             }
 
             // Lab Tests
-            if (selectedLabTests.length > 0) {
+            if (allPrintDiag.length > 0) {
                 yPos = checkPageBreak(yPos, 10);
                 doc.setFont("helvetica", "bold");
                 doc.text("Diagnostics:", 10, yPos);
                 yPos += 6;
                 doc.setFont("helvetica", "normal");
-                selectedLabTests.forEach((test) => {
+                allPrintDiag.forEach((test) => {
                     yPos = checkPageBreak(yPos, 5);
                     const testName = typeof test === 'string' ? test : (test.test_name || test.name || "Unknown");
                     doc.text(`• ${testName}`, 15, yPos);
@@ -1485,6 +1868,44 @@ const DoctorPrescriptionEntry = () => {
     // History Record PDF generator
     const generatePrescriptionPDF = (record, includeSymptoms = true) => {
         if (!record) return;
+
+        let notesMeds = [];
+        try {
+            notesMeds = typeof record.new_medicines === 'string' 
+                ? JSON.parse(record.new_medicines || '[]') 
+                : (record.new_medicines || []);
+        } catch (e) {}
+
+        const mappedNotesMeds = notesMeds.map(m => ({
+            medicine_code: m.medicine_code,
+            medicine_name: m.name,
+            dosage: "-",
+            frequency: "-",
+            duration: "-",
+            total_qty: "-"
+        }));
+
+        const allPrintMedicines = [
+            ...(record.medicines || []),
+            ...mappedNotesMeds
+        ];
+
+        let notesDiag = [];
+        try {
+            notesDiag = typeof record.lab_investigations === 'string' 
+                ? JSON.parse(record.lab_investigations || '[]') 
+                : (record.lab_investigations || []);
+        } catch (e) {}
+
+        const mappedNotesDiag = notesDiag.map(t => ({
+            test_code: t.id,
+            test_name: t.name
+        }));
+
+        const allPrintDiag = [
+            ...(record.lab_tests || []),
+            ...mappedNotesDiag
+        ];
 
         try {
             const doc = new jsPDF();
@@ -1692,7 +2113,7 @@ const DoctorPrescriptionEntry = () => {
 
             // Systemic Examination
             const hasRecSystemic = record.respiratory || record.cvs || record.cns || record.pa || record.systemic_others;
-            if (hasRecSystemic) {
+            if (includeSymptoms && hasRecSystemic) {
                 yPos = checkPageBreak(yPos, 15);
                 doc.setFont("helvetica", "bold");
                 doc.text("Systemic Examination:", 10, yPos);
@@ -1782,17 +2203,17 @@ const DoctorPrescriptionEntry = () => {
             yPos += 6;
 
             doc.setFontSize(10);
-            if (record.medicines && record.medicines.length > 0) {
+            if (allPrintMedicines.length > 0) {
                 autoTable(doc, {
                     startY: yPos,
                     head: [['S.No', 'Medicine Name', 'Dosage', 'Frequency', 'Duration', 'Qty']],
-                    body: record.medicines.map((med, index) => [
+                    body: allPrintMedicines.map((med, index) => [
                         index + 1,
-                        med.medicine_name,
+                        med.medicine_name || "-",
                         med.dosage || "-",
                         med.frequency || "-",
                         med.duration || "-",
-                        med.total_qty || calculateTotalQty(med.frequency, med.duration) || "-"
+                        med.total_qty || calculateTotalQty(med.frequency, med.duration, med.frequency_type, med.format) || "-"
                     ]),
                     theme: 'grid',
                     headStyles: { fillColor: [245, 245, 245], textColor: [0, 0, 0], fontStyle: 'bold' },
@@ -1831,13 +2252,13 @@ const DoctorPrescriptionEntry = () => {
             }
 
             // Lab Tests
-            if (record.lab_tests && record.lab_tests.length > 0) {
+            if (allPrintDiag.length > 0) {
                 yPos = checkPageBreak(yPos, 10);
                 doc.setFont("helvetica", "bold");
                 doc.text("Diagnostics:", 10, yPos);
                 yPos += 6;
                 doc.setFont("helvetica", "normal");
-                record.lab_tests.forEach((test) => {
+                allPrintDiag.forEach((test) => {
                     yPos = checkPageBreak(yPos, 5);
                     const testName = typeof test === 'string' ? test : (test.test_name || test.name || "Unknown");
                     doc.text(`• ${testName}`, 15, yPos);
@@ -1912,12 +2333,12 @@ const DoctorPrescriptionEntry = () => {
                 <div style={{ padding: "12px 0" }}>
                     <SectionCard title="Visit Information" color={COLORS.visit} icon="📅">
                         <Row gutter={[16, 16]}>
-                            <Col span={6}>
+                            <Col xs={24} sm={12} md={6}>
                                 <Form.Item label="Visit Time" name="visit_time">
                                     <Input type="time" className="nav-input" id="visit_time" disabled />
                                 </Form.Item>
                             </Col>
-                            <Col span={6}>
+                            <Col xs={24} sm={12} md={6}>
                                 <Form.Item label="Visit Type" name="visit_type">
                                     <Select className="nav-input" placeholder="Select visit type" id="visit_type">
                                         {patientCategory?.map((department) => (
@@ -1928,7 +2349,7 @@ const DoctorPrescriptionEntry = () => {
                                     </Select>
                                 </Form.Item>
                             </Col>
-                            <Col span={6}>
+                            <Col xs={24} sm={12} md={6}>
                                 <Form.Item label="Department / Specialty" name="department">
                                     <Select className="nav-input" placeholder="Select specialty" id="department">
                                         {department?.map((department) => (
@@ -1939,7 +2360,7 @@ const DoctorPrescriptionEntry = () => {
                                     </Select>
                                 </Form.Item>
                             </Col>
-                            <Col span={6}>
+                            <Col xs={24} sm={12} md={6}>
                                 <Form.Item label="Referring Doctor" name="referring_doctor">
                                     {/* <Input placeholder="Dr. Name / Self / Walk-in" className="nav-input" id="referring_doctor" /> */}
                                     <Select
@@ -1975,7 +2396,7 @@ const DoctorPrescriptionEntry = () => {
 
                     <SectionCard title="Vitals" color={COLORS.vitals} icon="🩺">
                         <Row gutter={[16, 16]}>
-                            <Col span={8}>
+                            <Col xs={24} sm={8}>
                                 <Form.Item label="Blood Pressure (Systolic / Diastolic)" required>
                                     <Row gutter={8}>
                                         <Col span={11}>
@@ -1992,34 +2413,34 @@ const DoctorPrescriptionEntry = () => {
                                     </Row>
                                 </Form.Item>
                             </Col>
-                            <Col span={8}>
+                            <Col xs={24} sm={8}>
                                 <Form.Item label="Pulse Rate" name="pulse" rules={[{ required: true, message: "Pulse rate is required" }]}>
                                     <Input placeholder="72" suffix="bpm" className="nav-input" id="pulse" status={getPulseStatus()} style={getPulseStyle()} />
                                 </Form.Item>
                             </Col>
-                            <Col span={8}>
+                            <Col xs={24} sm={8}>
                                 <Form.Item label="SpO₂" name="spo2" rules={[{ required: true, message: "SpO2 is required" }]}>
                                     <Input placeholder="98" suffix="%" className="nav-input" id="spo2" status={getSpo2Status()} style={getSpo2Style()} />
                                 </Form.Item>
                             </Col>
                         </Row>
                         <Row gutter={[16, 16]}>
-                            <Col span={6}>
+                            <Col xs={24} sm={12} md={6}>
                                 <Form.Item label="Temperature" name="temperature">
                                     <Input placeholder="98.6" suffix="°F" className="nav-input" id="temperature" status={getTempStatus()} style={getTempStyle()} />
                                 </Form.Item>
                             </Col>
-                            <Col span={6}>
+                            <Col xs={24} sm={12} md={6}>
                                 <Form.Item label="Weight" name="weight">
                                     <Input placeholder="65" suffix="kg" className="nav-input" id="weight" />
                                 </Form.Item>
                             </Col>
-                            <Col span={6}>
+                            <Col xs={24} sm={12} md={6}>
                                 <Form.Item label="Height" name="height">
                                     <Input placeholder="170" suffix="cm" className="nav-input" id="height" />
                                 </Form.Item>
                             </Col>
-                            <Col span={6}>
+                            <Col xs={24} sm={12} md={6}>
                                 <Form.Item label="BMI" name="bmi">
                                     <Input
                                         readOnly
@@ -2100,24 +2521,24 @@ const DoctorPrescriptionEntry = () => {
 
                     <SectionCard title="Systemic Examination" color={COLORS.systemic} icon="🫁">
                         <Row gutter={[16, 16]}>
-                            <Col span={12}>
+                            <Col xs={24} md={12}>
                                 <Form.Item label="Chest / Respiratory System" name="respiratory">
                                     <TextArea rows={3} placeholder="Air entry, breath sounds, wheeze..." className="nav-input" id="respiratory" />
                                 </Form.Item>
                             </Col>
-                            <Col span={12}>
+                            <Col xs={24} md={12}>
                                 <Form.Item label="CVS / Cardiac System" name="cvs">
                                     <TextArea rows={3} placeholder="Heart sounds, murmurs, rhythm..." className="nav-input" id="cvs" />
                                 </Form.Item>
                             </Col>
                         </Row>
                         <Row gutter={[16, 16]}>
-                            <Col span={12}>
+                            <Col xs={24} md={12}>
                                 <Form.Item label="CNS / Neuro Systems" name="cns">
                                     <TextArea rows={3} placeholder="Reflexes, cranial nerves, conscious level..." className="nav-input" id="cns" />
                                 </Form.Item>
                             </Col>
-                            <Col span={12}>
+                            <Col xs={24} md={12}>
                                 <Form.Item label="P/A (Per Abdomen)" name="pa">
                                     <TextArea rows={3} placeholder="Soft/rigid/tender, organomegaly, guarding..." className="nav-input" id="pa" />
                                 </Form.Item>
@@ -2202,24 +2623,24 @@ const DoctorPrescriptionEntry = () => {
                             </Col>
                         </Row>
                         <Row gutter={[16, 16]}>
-                            <Col span={12}>
+                            <Col xs={24} sm={12}>
                                 <Form.Item label="Surgical History" name="surgical">
                                     <TextArea rows={3} placeholder="Previous surgeries, procedures, dates..." className="nav-input" id="surgical" />
                                 </Form.Item>
                             </Col>
-                            <Col span={12}>
+                            <Col xs={24} sm={12}>
                                 <Form.Item label="Family History" name="family">
                                     <TextArea rows={3} placeholder="Diabetes, Heart disease, Hypertension in family..." className="nav-input" id="family" />
                                 </Form.Item>
                             </Col>
                         </Row>
                         <Row gutter={[16, 16]}>
-                            <Col span={12}>
+                            <Col xs={24} sm={12}>
                                 <Form.Item label="Immunization History" name="immunization">
                                     <TextArea rows={2} placeholder="COVID, Hepatitis B, Tetanus status..." className="nav-input" id="immunization" />
                                 </Form.Item>
                             </Col>
-                            <Col span={12}>
+                            <Col xs={24} sm={12}>
                                 <Form.Item label="Menstrual / Obstetric History" name="menstrual">
                                     <TextArea rows={2} placeholder="LMP, cycle regularity, G/P/A status..." className="nav-input" id="menstrual" />
                                 </Form.Item>
@@ -2229,7 +2650,7 @@ const DoctorPrescriptionEntry = () => {
 
                     <SectionCard title="Social History" color={COLORS.social} icon="🧑‍🤝‍🧑">
                         <Row gutter={[16, 16]}>
-                            <Col span={6}>
+                            <Col xs={24} sm={12} md={6}>
                                 <Form.Item label="Smoking" name="smoking">
                                     <Select className="nav-input" placeholder="Select" id="smoking">
                                         <Option value="Never">Never</Option>
@@ -2238,12 +2659,12 @@ const DoctorPrescriptionEntry = () => {
                                     </Select>
                                 </Form.Item>
                             </Col>
-                            <Col span={6}>
+                            <Col xs={24} sm={12} md={6}>
                                 <Form.Item label="Pack-Years (if smoker)" name="smoking_packs">
                                     <Input placeholder="e.g. 10" type="number" className="nav-input" id="smoking_packs" />
                                 </Form.Item>
                             </Col>
-                            <Col span={6}>
+                            <Col xs={24} sm={12} md={6}>
                                 <Form.Item label="Alcohol Use" name="alcohol">
                                     <Select className="nav-input" placeholder="Select" id="alcohol">
                                         <Option value="None">None</Option>
@@ -2254,7 +2675,7 @@ const DoctorPrescriptionEntry = () => {
                                     </Select>
                                 </Form.Item>
                             </Col>
-                            <Col span={6}>
+                            <Col xs={24} sm={12} md={6}>
                                 <Form.Item label="Tobacco / Substance Use" name="tobacco">
                                     <Select className="nav-input" placeholder="Select" id="tobacco">
                                         <Option value="None">None</Option>
@@ -2311,9 +2732,74 @@ const DoctorPrescriptionEntry = () => {
                         </Row>
                         <Row gutter={[16, 16]}>
                             <Col span={24}>
-                                <Form.Item label="Notes" name="casuality_notes">
-                                    <TextArea rows={3} placeholder="Triage category, resuscitation details, urgency..." className="nav-input" id="casuality_notes" />
-                                </Form.Item>
+                                <div style={{ position: "relative" }}>
+                                    <Form.Item
+                                        label={
+                                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+                                                <span>Notes</span>
+                                                <Button
+                                                    type="text"
+                                                    size="small"
+                                                    icon={<AudioOutlined style={{ color: listeningField === "casuality_notes" ? "#ff4d4f" : "#1890ff" }} />}
+                                                    onClick={() => handleListen("casuality_notes")}
+                                                    title="Voice Dictation"
+                                                >
+                                                    {listeningField === "casuality_notes" ? "Listening..." : "Dictate"}
+                                                </Button>
+                                            </div>
+                                        }
+                                        name="casuality_notes"
+                                    >
+                                        <TextArea
+                                            rows={3}
+                                            placeholder="Triage category, resuscitation details, urgency... Type # for medicines, @ for diagnostics."
+                                            className="nav-input"
+                                            id="casuality_notes"
+                                            onChange={handleNotesChange}
+                                            onKeyDown={handleNotesKeyDown}
+                                            onKeyUp={handleNotesKeyUp}
+                                            onClick={handleNotesChange}
+                                        />
+                                    </Form.Item>
+                                    {mentionTrigger && (
+                                        <div className="notes-autocomplete-dropdown">
+                                            <div className="autocomplete-header">
+                                                {mentionTrigger === "#" ? "💊 Search Medicines" : "🧪 Search Diagnostics"}
+                                                {mentionLoading && <Spin size="small" style={{ marginLeft: 8 }} />}
+                                            </div>
+                                            <div className="autocomplete-list">
+                                                {mentionSuggestions.length === 0 ? (
+                                                    <div className="autocomplete-no-results">
+                                                        {mentionLoading ? "Searching..." : (mentionTrigger === "#" && mentionSearch.length < 2 ? "Type 2+ characters to search..." : "No matches found")}
+                                                    </div>
+                                                ) : (
+                                                    mentionSuggestions.map((item, index) => {
+                                                        const isSelected = index === mentionSelectedIndex;
+                                                        const isMedicine = mentionTrigger === "#";
+                                                        return (
+                                                            <div
+                                                                key={isMedicine ? item.medicine_code || index : item.id || index}
+                                                                className={`autocomplete-item ${isSelected ? "active" : ""}`}
+                                                                onMouseDown={(e) => {
+                                                                    e.preventDefault();
+                                                                    selectMentionItem(item);
+                                                                }}
+                                                                onMouseEnter={() => setMentionSelectedIndex(index)}
+                                                            >
+                                                                <span className="item-name">{item.name}</span>
+                                                                {isMedicine && item.qty !== undefined && (
+                                                                    <span className="item-badge" style={{ backgroundColor: item.qty > 0 ? "#E8F5E9" : "#FFEBEE", color: item.qty > 0 ? "#2E7D32" : "#B71C1C" }}>
+                                                                        Stock: {item.qty}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    })
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
                             </Col>
                         </Row>
                     </SectionCard>
@@ -2335,244 +2821,359 @@ const DoctorPrescriptionEntry = () => {
                             </Button>
                         }
                     >
-                        <table className="table table-bordered" style={{ width: "100%", borderCollapse: "collapse" }}>
-                            <thead>
-                                <tr style={{ background: "#f5f5f5" }}>
-                                    <th style={{ padding: "8px", border: "1px solid #ddd" }}>Medicine Name</th>
-                                    <th style={{ padding: "8px", border: "1px solid #ddd", width: "12%" }}>Dosage</th>
-                                    <th style={{ padding: "8px", border: "1px solid #ddd", width: "35%" }}>Frequency</th>
-                                    <th style={{ padding: "8px", border: "1px solid #ddd", width: "18%" }}>Duration</th>
-                                    <th style={{ padding: "8px", border: "1px solid #ddd", width: "8%", textAlign: "center" }}>Qty</th>
-                                    <th style={{ padding: "8px", border: "1px solid #ddd", width: "6%", textAlign: "center" }}>Action</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {medicines.map((med, index) => (
-                                    <tr key={index}>
-                                        <td style={{ padding: "6px", border: "1px solid #ddd" }}>
-                                            <Select
-                                                showSearch
-                                                placeholder="Search medicine"
-                                                className="nav-input"
-                                                style={{ width: "100%", minWidth: "180px" }}
-                                                popupMatchSelectWidth={false}
-                                                value={med.medicine_name || undefined}
-                                                onSearch={(value) => {
-                                                    if (value && value !== med.medicine_name) {
-                                                        searchMedicine(value);
-                                                    }
-                                                }}
-                                                onChange={(value, option) => {
-                                                    const performUpdate = () => {
-                                                        setMedicines(prevMedicines => {
-                                                            const newMedicines = [...prevMedicines];
-                                                            newMedicines[index] = {
-                                                                ...newMedicines[index],
-                                                                medicine_name: value,
-                                                                medicine_code: option?.key || ""
-                                                            };
-                                                            return newMedicines;
-                                                        });
-                                                    };
-
-                                                    if (option?.qty !== undefined && option.qty <= 0) {
-                                                        Swal.fire({
-                                                            title: "Stock Alert",
-                                                            text: "this no stock are you proceed ?",
-                                                            icon: "warning",
-                                                            showCancelButton: true,
-                                                            confirmButtonColor: "#3085d6",
-                                                            cancelButtonColor: "#d33",
-                                                            confirmButtonText: "Yes, proceed",
-                                                            cancelButtonText: "Cancel"
-                                                        }).then((result) => {
-                                                            if (result.isConfirmed) {
-                                                                performUpdate();
-                                                            }
-                                                        });
-                                                    } else {
-                                                        performUpdate();
-                                                    }
-                                                }}
-                                                filterOption={false}
-                                            >
-                                                {medicineOptions.map((option) => (
-                                                    <Option
-                                                        key={option.medicine_code}
-                                                        value={option.name}
-                                                        qty={option.qty}
-                                                    >
-                                                        {option.name} {option.qty !== undefined ? `(Stock: ${option.qty})` : ""}
-                                                    </Option>
-                                                ))}
-                                            </Select>
-                                        </td>
-                                        <td style={{ padding: "6px", border: "1px solid #ddd" }}>
-                                            <Input
-                                                placeholder="500mg"
-                                                className="nav-input"
-                                                value={med.dosage}
-                                                onChange={(e) => updateMedicineRow(index, "dosage", e.target.value)}
-                                            />
-                                        </td>
-                                        <td style={{ padding: "6px", border: "1px solid #ddd" }}>
-                                            <div style={{ display: "flex", gap: "4px", alignItems: "center" }}>
-                                                <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-                                                    <span style={{ fontSize: "10px", color: "#8c8c8c" }}>M</span>
-                                                    <Input
-                                                        size="small"
-                                                        className="nav-input"
-                                                        style={{ width: "38px", textAlign: "center" }}
-                                                        placeholder="0"
-                                                        value={focusedInput?.index === index && focusedInput?.field === "morning" && parseFrequency(med.frequency).morning === "0" ? "" : parseFrequency(med.frequency).morning}
-                                                        onFocus={(e) => {
-                                                            setFocusedInput({ index, field: "morning" });
-                                                            if (parseFrequency(med.frequency).morning !== "0") e.target.select();
-                                                        }}
-                                                        onBlur={() => setFocusedInput(null)}
-                                                        onChange={(e) => {
-                                                            const val = e.target.value;
-                                                            const p = parseFrequency(med.frequency);
-                                                            const newFreq = serializeFrequency(val, p.afternoon, p.evening, p.night, p.food);
-                                                            updateMedicineRow(index, "frequency", newFreq);
-                                                        }}
-                                                    />
-                                                </div>
-                                                <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-                                                    <span style={{ fontSize: "10px", color: "#8c8c8c" }}>A</span>
-                                                    <Input
-                                                        size="small"
-                                                        className="nav-input"
-                                                        style={{ width: "38px", textAlign: "center" }}
-                                                        placeholder="0"
-                                                        value={focusedInput?.index === index && focusedInput?.field === "afternoon" && parseFrequency(med.frequency).afternoon === "0" ? "" : parseFrequency(med.frequency).afternoon}
-                                                        onFocus={(e) => {
-                                                            setFocusedInput({ index, field: "afternoon" });
-                                                            if (parseFrequency(med.frequency).afternoon !== "0") e.target.select();
-                                                        }}
-                                                        onBlur={() => setFocusedInput(null)}
-                                                        onChange={(e) => {
-                                                            const val = e.target.value;
-                                                            const p = parseFrequency(med.frequency);
-                                                            const newFreq = serializeFrequency(p.morning, val, p.evening, p.night, p.food);
-                                                            updateMedicineRow(index, "frequency", newFreq);
-                                                        }}
-                                                    />
-                                                </div>
-                                                <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-                                                    <span style={{ fontSize: "10px", color: "#8c8c8c" }}>E</span>
-                                                    <Input
-                                                        size="small"
-                                                        className="nav-input"
-                                                        style={{ width: "38px", textAlign: "center" }}
-                                                        placeholder="0"
-                                                        value={focusedInput?.index === index && focusedInput?.field === "evening" && parseFrequency(med.frequency).evening === "0" ? "" : parseFrequency(med.frequency).evening}
-                                                        onFocus={(e) => {
-                                                            setFocusedInput({ index, field: "evening" });
-                                                            if (parseFrequency(med.frequency).evening !== "0") e.target.select();
-                                                        }}
-                                                        onBlur={() => setFocusedInput(null)}
-                                                        onChange={(e) => {
-                                                            const val = e.target.value;
-                                                            const p = parseFrequency(med.frequency);
-                                                            const newFreq = serializeFrequency(p.morning, p.afternoon, val, p.night, p.food);
-                                                            updateMedicineRow(index, "frequency", newFreq);
-                                                        }}
-                                                    />
-                                                </div>
-                                                <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-                                                    <span style={{ fontSize: "10px", color: "#8c8c8c" }}>N</span>
-                                                    <Input
-                                                        size="small"
-                                                        className="nav-input"
-                                                        style={{ width: "38px", textAlign: "center" }}
-                                                        placeholder="0"
-                                                        value={focusedInput?.index === index && focusedInput?.field === "night" && parseFrequency(med.frequency).night === "0" ? "" : parseFrequency(med.frequency).night}
-                                                        onFocus={(e) => {
-                                                            setFocusedInput({ index, field: "night" });
-                                                            if (parseFrequency(med.frequency).night !== "0") e.target.select();
-                                                        }}
-                                                        onBlur={() => setFocusedInput(null)}
-                                                        onChange={(e) => {
-                                                            const val = e.target.value;
-                                                            const p = parseFrequency(med.frequency);
-                                                            const newFreq = serializeFrequency(p.morning, p.afternoon, p.evening, val, p.food);
-                                                            updateMedicineRow(index, "frequency", newFreq);
-                                                        }}
-                                                    />
-                                                </div>
-                                                <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-                                                    <span style={{ fontSize: "10px", color: "#8c8c8c" }}>Food</span>
-                                                    <Select
-                                                        size="small"
-                                                        className="nav-input"
-                                                        style={{ width: "85px" }}
-                                                        value={med.frequency ? parseFrequency(med.frequency).food : "After Food"}
-                                                        onChange={(val) => {
-                                                            const p = parseFrequency(med.frequency);
-                                                            const newFreq = serializeFrequency(p.morning, p.afternoon, p.evening, p.night, val === "N/A" ? "" : val);
-                                                            updateMedicineRow(index, "frequency", newFreq);
-                                                        }}
-                                                    >
-                                                        <Option value="N/A">N/A</Option>
-                                                        <Option value="Before Food">Before</Option>
-                                                        <Option value="After Food">After</Option>
-                                                    </Select>
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td style={{ padding: "6px", border: "1px solid #ddd" }}>
-                                            <div style={{ display: "flex", gap: "4px", alignItems: "center" }}>
-                                                <Input
-                                                    placeholder="5"
-                                                    className="nav-input"
-                                                    style={{ width: "45px", textAlign: "center" }}
-                                                    value={parseDuration(med.duration).value}
-                                                    onChange={(e) => {
-                                                        const val = e.target.value;
-                                                        const p = parseDuration(med.duration);
-                                                        const newDuration = serializeDuration(val, p.unit);
-                                                        updateMedicineRow(index, "duration", newDuration);
-                                                    }}
-                                                />
+                        <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+                            <table className="table table-bordered" style={{ width: "100%", minWidth: "800px", borderCollapse: "collapse" }}>
+                                <thead>
+                                    <tr style={{ background: "#f5f5f5" }}>
+                                        <th style={{ padding: "8px", border: "1px solid #ddd" }}>Medicine Name</th>
+                                        <th style={{ padding: "8px", border: "1px solid #ddd", width: "10%" }}>Dosage</th>
+                                        <th style={{ padding: "8px", border: "1px solid #ddd", width: "10%" }}>Type</th>
+                                        <th style={{ padding: "8px", border: "1px solid #ddd", width: "22%" }}>Frequency</th>
+                                        <th style={{ padding: "8px", border: "1px solid #ddd", width: "16%" }}>Duration</th>
+                                        <th style={{ padding: "8px", border: "1px solid #ddd", width: "8%", textAlign: "center" }}>Qty</th>
+                                        <th style={{ padding: "8px", border: "1px solid #ddd", width: "6%", textAlign: "center" }}>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {medicines.length === 0 ? (
+                                        <tr>
+                                            <td colSpan="7" style={{ textAlign: "center", padding: "12px", color: "#8c8c8c" }}>
+                                                No medicines added. Click "Add Medicine" to prescribe.
+                                            </td>
+                                        </tr>
+                                    ) : (
+                                        medicines.map((med, index) => (
+                                        <tr key={index}>
+                                            <td style={{ padding: "6px", border: "1px solid #ddd" }}>
                                                 <Select
+                                                    showSearch
+                                                    placeholder="Search medicine"
                                                     className="nav-input"
-                                                    style={{ width: "75px" }}
-                                                    value={parseDuration(med.duration).unit || "Days"}
+                                                    style={{ width: "100%", minWidth: "180px" }}
+                                                    popupMatchSelectWidth={false}
+                                                    value={med.medicine_name || undefined}
+                                                    onSearch={(value) => {
+                                                        if (value && value !== med.medicine_name) {
+                                                            searchMedicine(value);
+                                                        }
+                                                    }}
+                                                    onChange={(value, option) => {
+                                                        const performUpdate = () => {
+                                                            const oldMedicineName = med.medicine_name;
+                                                            if (oldMedicineName && oldMedicineName !== value) {
+                                                                removeTagFromNotes(oldMedicineName, "#");
+                                                            }
+                                                            setMedicines(prevMedicines => {
+                                                                const newMedicines = [...prevMedicines];
+                                                                let guessedFormat = guessFormat(value);
+                                                                let guessedFrequencyType = "STANDARD";
+                                                                let defaultFreq = "1-0-0-0 (After Food)";
+
+                                                                newMedicines[index] = {
+                                                                    ...newMedicines[index],
+                                                                    medicine_name: value,
+                                                                    medicine_code: option?.key || "",
+                                                                    format: guessedFormat,
+                                                                    frequency_type: guessedFrequencyType,
+                                                                    frequency: defaultFreq,
+                                                                    total_qty: calculateTotalQty(defaultFreq, newMedicines[index].duration, guessedFrequencyType, guessedFormat)
+                                                                };
+                                                                return newMedicines;
+                                                            });
+
+                                                            if (value) {
+                                                                const currentNotes = form.getFieldValue("casuality_notes") || "";
+                                                                const updatedNotes = currentNotes ? `${currentNotes.trim()}\n#${value}` : `#${value}`;
+                                                                form.setFieldsValue({ casuality_notes: updatedNotes });
+                                                            }
+                                                        };
+
+                                                        if (option?.qty !== undefined && option.qty <= 0) {
+                                                            Swal.fire({
+                                                                title: "Stock Alert",
+                                                                text: "this no stock are you proceed ?",
+                                                                icon: "warning",
+                                                                showCancelButton: true,
+                                                                confirmButtonColor: "#3085d6",
+                                                                cancelButtonColor: "#d33",
+                                                                confirmButtonText: "Yes, proceed",
+                                                                cancelButtonText: "Cancel"
+                                                            }).then((result) => {
+                                                                if (result.isConfirmed) {
+                                                                    performUpdate();
+                                                                }
+                                                            });
+                                                        } else {
+                                                            performUpdate();
+                                                        }
+                                                    }}
+                                                    filterOption={false}
+                                                >
+                                                    {medicineOptions.map((option) => (
+                                                        <Option
+                                                            key={option.medicine_code}
+                                                            value={option.name}
+                                                            qty={option.qty}
+                                                        >
+                                                            {option.name} {option.qty !== undefined ? `(Stock: ${option.qty})` : ""}
+                                                        </Option>
+                                                    ))}
+                                                </Select>
+                                            </td>
+                                            <td style={{ padding: "6px", border: "1px solid #ddd" }}>
+                                                <Input
+                                                    placeholder="500mg"
+                                                    className="nav-input"
+                                                    value={med.dosage}
+                                                    onChange={(e) => updateMedicineRow(index, "dosage", e.target.value)}
+                                                />
+                                            </td>
+                                            <td style={{ padding: "6px", border: "1px solid #ddd" }}>
+                                                <Select
+                                                    size="small"
+                                                    className="nav-input"
+                                                    style={{ width: "100%" }}
+                                                    value={med.frequency_type || "STANDARD"}
                                                     onChange={(val) => {
-                                                        const p = parseDuration(med.duration);
-                                                        const newDuration = serializeDuration(p.value, val);
-                                                        updateMedicineRow(index, "duration", newDuration);
+                                                        updateMedicineRow(index, "frequency_type", val);
+                                                        if (val === "STANDARD") {
+                                                            updateMedicineRow(index, "frequency", "1-0-0-0 (After Food)");
+                                                        } else {
+                                                            updateMedicineRow(index, "frequency", "");
+                                                        }
                                                     }}
                                                 >
-                                                    <Option value="Days">Days</Option>
-                                                    <Option value="Hours">Hours</Option>
-                                                    <Option value="Weeks">Weeks</Option>
-                                                    <Option value="Months">Months</Option>
+                                                    <Option value="STANDARD">STANDARD</Option>
+                                                    <Option value="PERIODIC">PERIODIC</Option>
+                                                    <Option value="INTERVAL">INTERVAL</Option>
+                                                    <Option value="PRN">PRN</Option>
+                                                    <Option value="ONCE">ONCE</Option>
                                                 </Select>
-                                            </div>
-                                        </td>
-                                        <td style={{ padding: "6px", border: "1px solid #ddd", textAlign: "center" }}>
-                                            <Input
-                                                style={{ width: "45px", textAlign: "center" }}
-                                                value={calculateTotalQty(med.frequency, med.duration) || ""}
-                                                disabled
-                                            />
-                                        </td>
-                                        <td style={{ padding: "6px", border: "1px solid #ddd", textAlign: "center" }}>
-                                            {medicines.length > 1 && (
+                                            </td>
+                                            <td style={{ padding: "6px", border: "1px solid #ddd" }}>
+                                                <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                                                    {/* Conditional inputs */}
+                                                    {(med.frequency_type === "STANDARD") ? (
+                                                        <div style={{ display: "flex", gap: "4px", alignItems: "center" }}>
+                                                            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                                                                <span style={{ fontSize: "10px", color: "#8c8c8c" }}>M</span>
+                                                                <Input
+                                                                    size="small"
+                                                                    className="nav-input"
+                                                                    style={{ width: "38px", textAlign: "center" }}
+                                                                    placeholder="0"
+                                                                    value={focusedInput?.index === index && focusedInput?.field === "morning" && parseFrequency(med.frequency).morning === "0" ? "" : parseFrequency(med.frequency).morning}
+                                                                    onFocus={(e) => {
+                                                                        setFocusedInput({ index, field: "morning" });
+                                                                        if (parseFrequency(med.frequency).morning !== "0") e.target.select();
+                                                                    }}
+                                                                    onBlur={() => setFocusedInput(null)}
+                                                                    onChange={(e) => {
+                                                                        const val = e.target.value;
+                                                                        const p = parseFrequency(med.frequency);
+                                                                        const newFreq = serializeFrequency(val, p.afternoon, p.evening, p.night, p.food);
+                                                                        updateMedicineRow(index, "frequency", newFreq);
+                                                                    }}
+                                                                />
+                                                            </div>
+                                                            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                                                                <span style={{ fontSize: "10px", color: "#8c8c8c" }}>A</span>
+                                                                <Input
+                                                                    size="small"
+                                                                    className="nav-input"
+                                                                    style={{ width: "38px", textAlign: "center" }}
+                                                                    placeholder="0"
+                                                                    value={focusedInput?.index === index && focusedInput?.field === "afternoon" && parseFrequency(med.frequency).afternoon === "0" ? "" : parseFrequency(med.frequency).afternoon}
+                                                                    onFocus={(e) => {
+                                                                        setFocusedInput({ index, field: "afternoon" });
+                                                                        if (parseFrequency(med.frequency).afternoon !== "0") e.target.select();
+                                                                    }}
+                                                                    onBlur={() => setFocusedInput(null)}
+                                                                    onChange={(e) => {
+                                                                        const val = e.target.value;
+                                                                        const p = parseFrequency(med.frequency);
+                                                                        const newFreq = serializeFrequency(p.morning, val, p.evening, p.night, p.food);
+                                                                        updateMedicineRow(index, "frequency", newFreq);
+                                                                    }}
+                                                                />
+                                                            </div>
+                                                            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                                                                <span style={{ fontSize: "10px", color: "#8c8c8c" }}>E</span>
+                                                                <Input
+                                                                    size="small"
+                                                                    className="nav-input"
+                                                                    style={{ width: "38px", textAlign: "center" }}
+                                                                    placeholder="0"
+                                                                    value={focusedInput?.index === index && focusedInput?.field === "evening" && parseFrequency(med.frequency).evening === "0" ? "" : parseFrequency(med.frequency).evening}
+                                                                    onFocus={(e) => {
+                                                                        setFocusedInput({ index, field: "evening" });
+                                                                        if (parseFrequency(med.frequency).evening !== "0") e.target.select();
+                                                                    }}
+                                                                    onBlur={() => setFocusedInput(null)}
+                                                                    onChange={(e) => {
+                                                                        const val = e.target.value;
+                                                                        const p = parseFrequency(med.frequency);
+                                                                        const newFreq = serializeFrequency(p.morning, p.afternoon, val, p.night, p.food);
+                                                                        updateMedicineRow(index, "frequency", newFreq);
+                                                                    }}
+                                                                />
+                                                            </div>
+                                                            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                                                                <span style={{ fontSize: "10px", color: "#8c8c8c" }}>N</span>
+                                                                <Input
+                                                                    size="small"
+                                                                    className="nav-input"
+                                                                    style={{ width: "38px", textAlign: "center" }}
+                                                                    placeholder="0"
+                                                                    value={focusedInput?.index === index && focusedInput?.field === "night" && parseFrequency(med.frequency).night === "0" ? "" : parseFrequency(med.frequency).night}
+                                                                    onFocus={(e) => {
+                                                                        setFocusedInput({ index, field: "night" });
+                                                                        if (parseFrequency(med.frequency).night !== "0") e.target.select();
+                                                                    }}
+                                                                    onBlur={() => setFocusedInput(null)}
+                                                                    onChange={(e) => {
+                                                                        const val = e.target.value;
+                                                                        const p = parseFrequency(med.frequency);
+                                                                        const newFreq = serializeFrequency(p.morning, p.afternoon, p.evening, val, p.food);
+                                                                        updateMedicineRow(index, "frequency", newFreq);
+                                                                    }}
+                                                                />
+                                                            </div>
+                                                            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                                                                <span style={{ fontSize: "10px", color: "#8c8c8c" }}>Food</span>
+                                                                <Select
+                                                                    size="small"
+                                                                    className="nav-input"
+                                                                    style={{ width: "85px" }}
+                                                                    value={med.frequency ? parseFrequency(med.frequency).food : "After Food"}
+                                                                    onChange={(val) => {
+                                                                        const p = parseFrequency(med.frequency);
+                                                                        const newFreq = serializeFrequency(p.morning, p.afternoon, p.evening, p.night, val === "N/A" ? "" : val);
+                                                                        updateMedicineRow(index, "frequency", newFreq);
+                                                                    }}
+                                                                >
+                                                                    <Option value="N/A">N/A</Option>
+                                                                    <Option value="Before Food">Before</Option>
+                                                                    <Option value="After Food">After</Option>
+                                                                </Select>
+                                                            </div>
+                                                        </div>
+                                                    ) : (
+                                                        <div style={{ display: "flex", gap: "4px", alignItems: "center", width: "100%" }}>
+                                                            <AutoComplete
+                                                                size="small"
+                                                                style={{ flex: 1, minWidth: "150px" }}
+                                                                placeholder="Enter use time frequency..."
+                                                                value={med.frequency || ""}
+                                                                onChange={(val) => {
+                                                                    updateMedicineRow(index, "frequency", val);
+                                                                }}
+                                                                options={
+                                                                    med.frequency_type === "STANDARD"
+                                                                        ? [
+                                                                            { value: "Morning" },
+                                                                            { value: "Night" },
+                                                                            { value: "Morning + Night" },
+                                                                            { value: "Morning + Noon + Night" },
+                                                                            { value: "1-0-1" },
+                                                                            { value: "1-1-1" }
+                                                                        ]
+                                                                        : med.frequency_type === "PERIODIC"
+                                                                            ? [
+                                                                                { value: "Daily" },
+                                                                                { value: "Weekly" },
+                                                                                { value: "Monthly" },
+                                                                                { value: "Every Monday" },
+                                                                                { value: "Every 2 weeks" },
+                                                                                { value: "Every alternate day" }
+                                                                            ]
+                                                                            : med.frequency_type === "INTERVAL"
+                                                                                ? [
+                                                                                    { value: med.format === "Syrup" ? "syrup 4 hours once use" : med.format === "Injection" ? "injection 4 hours once use" : "Every 4 hours" },
+                                                                                    { value: med.format === "Syrup" ? "syrup 6 hours once use" : med.format === "Injection" ? "injection 6 hours once use" : "Every 6 hours" },
+                                                                                    { value: med.format === "Syrup" ? "syrup 8 hours once use" : med.format === "Injection" ? "injection 8 hours once use" : "Every 8 hours" },
+                                                                                    { value: med.format === "Syrup" ? "syrup 12 hours once use" : med.format === "Injection" ? "injection 12 hours once use" : "Every 12 hours" },
+                                                                                    { value: "Every 30 minutes" }
+                                                                                ]
+                                                                                : med.frequency_type === "PRN"
+                                                                                    ? [
+                                                                                        { value: med.format === "Ointment" ? "ointment ext. use time" : med.format === "Ext. Use" ? "ext. use time" : "SOS" },
+                                                                                        { value: "Pain tablet when required" },
+                                                                                        { value: "Inhaler when wheezing" },
+                                                                                        { value: "When required" },
+                                                                                        { value: "As directed" }
+                                                                                    ]
+                                                                                    : med.frequency_type === "ONCE"
+                                                                                        ? [
+                                                                                            { value: "Stat" },
+                                                                                            { value: med.format === "Injection" ? "One injection now" : "One tablet stat" },
+                                                                                            { value: "Now" }
+                                                                                        ]
+                                                                                        : []
+                                                                }
+                                                                filterOption={(inputValue, option) =>
+                                                                    option.value.toUpperCase().indexOf(inputValue.toUpperCase()) !== -1
+                                                                }
+                                                            />
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </td>
+                                            <td style={{ padding: "6px", border: "1px solid #ddd" }}>
+                                                <div style={{ display: "flex", gap: "4px", alignItems: "center" }}>
+                                                    <Input
+                                                        placeholder="5"
+                                                        className="nav-input"
+                                                        style={{ width: "45px", textAlign: "center" }}
+                                                        value={parseDuration(med.duration).value}
+                                                        onChange={(e) => {
+                                                            const val = e.target.value;
+                                                            const p = parseDuration(med.duration);
+                                                            const newDuration = serializeDuration(val, p.unit);
+                                                            updateMedicineRow(index, "duration", newDuration);
+                                                        }}
+                                                    />
+                                                    <Select
+                                                        className="nav-input"
+                                                        style={{ width: "75px" }}
+                                                        value={parseDuration(med.duration).unit || "Days"}
+                                                        onChange={(val) => {
+                                                            const p = parseDuration(med.duration);
+                                                            const newDuration = serializeDuration(p.value, val);
+                                                            updateMedicineRow(index, "duration", newDuration);
+                                                        }}
+                                                    >
+                                                        <Option value="Days">Days</Option>
+                                                        <Option value="Hours">Hours</Option>
+                                                        <Option value="Weeks">Weeks</Option>
+                                                        <Option value="Months">Months</Option>
+                                                    </Select>
+                                                </div>
+                                            </td>
+                                            <td style={{ padding: "6px", border: "1px solid #ddd", textAlign: "center" }}>
+                                                <Input
+                                                    style={{ width: "45px", textAlign: "center" }}
+                                                    value={med.total_qty !== undefined ? med.total_qty : (calculateTotalQty(med.frequency, med.duration, med.frequency_type, med.format) || "")}
+                                                    onChange={(e) => {
+                                                        updateMedicineRow(index, "total_qty", e.target.value);
+                                                    }}
+                                                    type="text"
+                                                />
+                                            </td>
+                                            <td style={{ padding: "6px", border: "1px solid #ddd", textAlign: "center" }}>
                                                 <Button
                                                     danger
                                                     size="small"
                                                     icon={<DeleteOutlined />}
                                                     onClick={() => removeMedicineRow(index)}
                                                 />
-                                            )}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                                            </td>
+                                        </tr>
+                                    ))
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
 
                         {/* Moved OTC / Supplements / Herbal field here */}
                         <div style={{ marginTop: "16px" }}>
@@ -2595,6 +3196,28 @@ const DoctorPrescriptionEntry = () => {
                                     test_code: opt.value,
                                     test_name: opt.children
                                 })) : [];
+
+                                const previousCodes = selectedLabTests.map(t => typeof t === 'string' ? t : (t.test_code || t.id));
+                                const newlyAdded = formattedTests.filter(t => !previousCodes.includes(t.test_code));
+
+                                const currentCodes = formattedTests.map(t => t.test_code);
+                                const removedTests = selectedLabTests.filter(t => {
+                                    const code = typeof t === 'string' ? t : (t.test_code || t.id);
+                                    return !currentCodes.includes(code);
+                                });
+
+                                removedTests.forEach(t => {
+                                    const name = typeof t === 'string' ? t : (t.test_name || t.name);
+                                    removeTagFromNotes(name, "@");
+                                });
+
+                                if (newlyAdded.length > 0) {
+                                    const currentNotes = form.getFieldValue("casuality_notes") || "";
+                                    const addedText = newlyAdded.map(t => `@${t.test_name}`).join("\n");
+                                    const updatedNotes = currentNotes ? `${currentNotes.trim()}\n${addedText}` : addedText;
+                                    form.setFieldsValue({ casuality_notes: updatedNotes });
+                                }
+
                                 setSelectedLabTests(formattedTests);
                             }}
                             optionFilterProp="children"
@@ -2621,12 +3244,12 @@ const DoctorPrescriptionEntry = () => {
                             </Col>
                         </Row>
                         <Row gutter={[16, 16]}>
-                            <Col span={12}>
+                            <Col xs={24} sm={12}>
                                 <Form.Item label="Next Visit Date" name="next_visit_date">
                                     <DatePicker style={{ width: "100%" }} format="DD-MM-YYYY" className="nav-input" id="next_visit_date" />
                                 </Form.Item>
                             </Col>
-                            <Col span={12}>
+                            <Col xs={24} sm={12}>
                                 <Form.Item label="Referral Details" name="referral_select">
                                     <Select
                                         placeholder="Select doctor or select Others to type custom details"
@@ -2706,6 +3329,76 @@ const DoctorPrescriptionEntry = () => {
                 .ant-tabs-nav {
                     margin-bottom: 20px !important;
                 }
+                .notes-autocomplete-dropdown {
+                    position: absolute;
+                    top: 100%;
+                    left: 0;
+                    width: 100%;
+                    max-width: 500px;
+                    z-index: 1050;
+                    margin-top: 4px;
+                    background: rgba(255, 255, 255, 0.95);
+                    backdrop-filter: blur(12px);
+                    -webkit-backdrop-filter: blur(12px);
+                    border: 1px solid rgba(200, 200, 200, 0.35);
+                    border-radius: 10px;
+                    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.12);
+                    overflow: hidden;
+                    animation: fadeIn 0.15s ease-out;
+                }
+                @keyframes fadeIn {
+                    from { opacity: 0; transform: translateY(-5px); }
+                    to { opacity: 1; transform: translateY(0); }
+                }
+                .notes-autocomplete-dropdown .autocomplete-header {
+                    padding: 8px 12px;
+                    font-size: 11px;
+                    font-weight: 700;
+                    text-transform: uppercase;
+                    letter-spacing: 0.05em;
+                    color: #8c8c8c;
+                    border-bottom: 1px solid rgba(200, 200, 200, 0.2);
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: center;
+                }
+                .notes-autocomplete-dropdown .autocomplete-list {
+                    max-height: 200px;
+                    overflow-y: auto;
+                }
+                .notes-autocomplete-dropdown .autocomplete-no-results {
+                    padding: 12px;
+                    text-align: center;
+                    color: #bfbfbf;
+                    font-style: italic;
+                    font-size: 13px;
+                }
+                .notes-autocomplete-dropdown .autocomplete-item {
+                    padding: 8px 12px;
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: center;
+                    cursor: pointer;
+                    transition: background 0.1s ease, color 0.1s ease;
+                    font-family: 'DM Sans', sans-serif;
+                    font-size: 14px;
+                }
+                .notes-autocomplete-dropdown .autocomplete-item.active {
+                    background: #0D6E8A;
+                    color: #ffffff;
+                }
+                .notes-autocomplete-dropdown .autocomplete-item .item-name {
+                    font-weight: 500;
+                }
+                .notes-autocomplete-dropdown .autocomplete-item.active .item-name {
+                    color: #ffffff;
+                }
+                .notes-autocomplete-dropdown .autocomplete-item .item-badge {
+                    padding: 2px 8px;
+                    border-radius: 12px;
+                    font-size: 11px;
+                    font-weight: 600;
+                }
             `}</style>
 
             <h3 style={{ textAlign: "center", marginBottom: "15px", color: "#1f1f1fff" }}>
@@ -2716,37 +3409,36 @@ const DoctorPrescriptionEntry = () => {
             <Card
                 title={<h4 style={{ color: "#b01c01ff", margin: 0 }}>Patient Information</h4>}
                 style={{ marginBottom: "15px" }}
-                extra={
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-                        <Button type="primary" onClick={handleLastLabReportClick}>
-                            Lab Test Report
-                        </Button>
-                        <Button type="primary" onClick={handleLastMedicineBillClick}>
-                            Medicines Bills List
-                        </Button>
-                        <Button type="primary" onClick={fetchXrayList}>
-                            Xray Report
-                        </Button>
-                        <Button icon={<ReloadOutlined />} onClick={handleRefreshForm} title="Shortcut: Alt + C">
-                            Clear Form (Alt+C)
-                        </Button>
-                        <Button type="primary" icon={<HistoryOutlined />} onClick={() => { fetchPreviousHistory(); fetchMedicinesBills(); labBillList(); }} title="Shortcut: Alt + H">
-                            Previous History (Alt+H)
-                        </Button>
-                    </div>
-                }
             >
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "16px" }}>
+                    <Button type="primary" onClick={handleLastLabReportClick}>
+                        Lab Test Report
+                    </Button>
+                    <Button type="primary" onClick={handleLastMedicineBillClick}>
+                        Medicines Bills List
+                    </Button>
+                    <Button type="primary" onClick={fetchXrayList}>
+                        Xray Report
+                    </Button>
+                    <Button icon={<ReloadOutlined />} onClick={handleRefreshForm} title="Shortcut: Alt + C">
+                        Clear Form (Alt+C)
+                    </Button>
+                    <Button type="primary" icon={<HistoryOutlined />} onClick={() => { fetchPreviousHistory(); fetchMedicinesBills(); labBillList(); }} title="Shortcut: Alt + H">
+                        Previous History (Alt+H)
+                    </Button>
+                </div>
+                <hr style={{ margin: "16px 0", borderColor: "#f0f0f0" }} />
                 <Row gutter={[16, 16]}>
-                    <Col span={6}>
+                    <Col xs={24} sm={12} md={6}>
                         <strong>Patient ID:</strong> {patientInfo?.patient_id}
                     </Col>
-                    <Col span={6}>
+                    <Col xs={24} sm={12} md={6}>
                         <strong>Name:</strong> {patientInfo?.first_name} {patientInfo?.last_name}
                     </Col>
-                    <Col span={6}>
+                    <Col xs={24} sm={12} md={6}>
                         <strong>Age/Gender:</strong> {patientInfo?.age} / {patientInfo?.gender}
                     </Col>
-                    <Col span={6}>
+                    <Col xs={24} sm={12} md={6}>
                         <strong>Phone:</strong> {patientInfo?.mobile_number}
                     </Col>
                 </Row>
@@ -2758,7 +3450,7 @@ const DoctorPrescriptionEntry = () => {
 
                 {/* Form Actions */}
                 <Row gutter={[16, 16]} style={{ marginTop: "20px" }}>
-                    <Col span={8}>
+                    <Col xs={24} sm={8}>
                         <Button
                             type="primary"
                             size="large"
@@ -2771,7 +3463,7 @@ const DoctorPrescriptionEntry = () => {
                             Save Entry (Alt+S)
                         </Button>
                     </Col>
-                    <Col span={8}>
+                    <Col xs={24} sm={8}>
                         <Button
                             type="default"
                             size="large"
@@ -2783,7 +3475,7 @@ const DoctorPrescriptionEntry = () => {
                             Print Doctor Copy (Alt+P)
                         </Button>
                     </Col>
-                    <Col span={8}>
+                    <Col xs={24} sm={8}>
                         <Button
                             type="default"
                             size="large"
@@ -3015,64 +3707,108 @@ const DoctorPrescriptionEntry = () => {
                                 <p style={{ whiteSpace: 'pre-line', marginBottom: 0, paddingLeft: '15px' }}>{selectedRecord.casuality_notes}</p>
                             </div>
                         )}
-                        <hr style={{ margin: '15px 0' }} />
+                             {(() => {
+                            let notesMeds = [];
+                            try {
+                                notesMeds = typeof selectedRecord.new_medicines === 'string' 
+                                    ? JSON.parse(selectedRecord.new_medicines || '[]') 
+                                    : (selectedRecord.new_medicines || []);
+                            } catch (e) {}
 
-                        <div style={{ marginBottom: '15px' }}>
-                            <strong>Rx:</strong><br />
-                            {selectedRecord.medicines && selectedRecord.medicines.length > 0 ? (
-                                <table style={{ width: '100%', marginTop: '10px', borderCollapse: 'collapse', fontSize: '14px' }} border="1" cellPadding="5">
-                                    <thead>
-                                        <tr style={{ backgroundColor: '#f5f5f5', textAlign: 'left' }}>
-                                            <th style={{ width: '5%' }}>S.No</th>
-                                            <th style={{ width: '40%' }}>Medicine Name</th>
-                                            <th style={{ width: '15%' }}>Dosage</th>
-                                            <th style={{ width: '20%' }}>Frequency</th>
-                                            <th style={{ width: '10%' }}>Duration</th>
-                                            <th style={{ width: '10%' }}>Qty</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {selectedRecord.medicines.map((med, index) => (
-                                            <tr key={index}>
-                                                <td>{index + 1}</td>
-                                                <td>{med.medicine_name}</td>
-                                                <td>{med.dosage}</td>
-                                                <td>{med.frequency}</td>
-                                                <td>{med.duration}</td>
-                                                <td>{med.total_qty || calculateTotalQty(med.frequency, med.duration) || "-"}</td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            ) : "N/A"}
-                        </div>
-                        <hr style={{ margin: '15px 0' }} />
+                            const mappedNotesMeds = notesMeds.map(m => ({
+                                medicine_code: m.medicine_code,
+                                medicine_name: m.name,
+                                dosage: "-",
+                                frequency: "-",
+                                duration: "-",
+                                total_qty: "-"
+                            }));
+
+                            const allMeds = [
+                                ...(selectedRecord.medicines || []),
+                                ...mappedNotesMeds
+                            ];
+
+                            return (
+                                <div style={{ marginBottom: '15px' }}>
+                                    <strong>Rx:</strong><br />
+                                    {allMeds.length > 0 ? (
+                                        <table style={{ width: '100%', marginTop: '10px', borderCollapse: 'collapse', fontSize: '14px' }} border="1" cellPadding="5">
+                                            <thead>
+                                                <tr style={{ backgroundColor: '#f5f5f5', textAlign: 'left' }}>
+                                                    <th style={{ width: '5%' }}>S.No</th>
+                                                    <th style={{ width: '40%' }}>Medicine Name</th>
+                                                    <th style={{ width: '15%' }}>Dosage</th>
+                                                    <th style={{ width: '20%' }}>Frequency</th>
+                                                    <th style={{ width: '10%' }}>Duration</th>
+                                                    <th style={{ width: '10%' }}>Qty</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                 {allMeds.map((med, index) => (
+                                                     <tr key={index}>
+                                                         <td>{index + 1}</td>
+                                                         <td>{med.medicine_name}</td>
+                                                         <td>{med.dosage}</td>
+                                                         <td>{med.frequency}</td>
+                                                         <td>{med.duration}</td>
+                                                         <td>{med.total_qty || calculateTotalQty(med.frequency, med.duration, med.frequency_type, med.format) || "-"}</td>
+                                                     </tr>
+                                                 ))}
+                                            </tbody>
+                                        </table>
+                                    ) : "N/A"}
+                                </div>
+                            );
+                        })()}
 
                         {selectedRecord.otc && (
                             <div style={{ marginBottom: '15px' }}>
                                 <strong>OTC / Supplements / Herbal:</strong><br />
-                                <p style={{ whiteSpace: 'pre-line', marginTop: "5px", padding: "10px", background: "#f9f9f9", borderRadius: "4px" }}>
-                                    {selectedRecord.otc}
-                                </p>
-                                <hr style={{ margin: '15px 0' }} />
+                                <p style={{ whiteSpace: 'pre-line', marginBottom: 0, paddingLeft: '15px' }}>{selectedRecord.otc}</p>
                             </div>
                         )}
 
-                        {selectedRecord.lab_tests && selectedRecord.lab_tests.length > 0 && (
-                            <div style={{ marginBottom: '15px' }}>
-                                <strong>Diagnostics:</strong><br />
-                                <ul style={{ paddingLeft: '20px', marginBottom: 0 }}>
-                                    {selectedRecord.lab_tests.map((test, i) => (
-                                        <li key={i}>{typeof test === 'string' ? test : (test.test_name || test.name || "Unknown")}</li>
-                                    ))}
-                                </ul>
-                            </div>
-                        )}
+                        <hr style={{ margin: '15px 0' }} />
+
+                        {(() => {
+                            let notesDiag = [];
+                            try {
+                                notesDiag = typeof selectedRecord.lab_investigations === 'string' 
+                                    ? JSON.parse(selectedRecord.lab_investigations || '[]') 
+                                    : (selectedRecord.lab_investigations || []);
+                            } catch (e) {}
+
+                            const mappedNotesDiag = notesDiag.map(t => ({
+                                test_code: t.id,
+                                test_name: t.name
+                            }));
+
+                            const allDiag = [
+                                ...(selectedRecord.lab_tests || []),
+                                ...mappedNotesDiag
+                            ];
+
+                            if (allDiag.length > 0) {
+                                return (
+                                    <div style={{ marginBottom: '15px' }}>
+                                        <strong>Diagnostics:</strong><br />
+                                        <ul style={{ paddingLeft: '20px', marginBottom: 0 }}>
+                                            {allDiag.map((test, i) => (
+                                                <li key={i}>{typeof test === 'string' ? test : (test.test_name || test.name || "Unknown")}</li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                );
+                            }
+                            return null;
+                        })()}
 
                         <div style={{ marginBottom: '30px' }}>
                             <strong>Advice:</strong><br />
                             {selectedRecord.diet_advice && <div style={{ marginTop: '5px' }}>Diet: {selectedRecord.diet_advice}</div>}
                             {selectedRecord.rest_advice && <div style={{ marginTop: '5px' }}>Rest: {selectedRecord.rest_advice}</div>}
+                            {selectedRecord.referral && <div style={{ marginTop: '5px' }}>Referral: {selectedRecord.referral}</div>}
                             {selectedRecord.next_visit_date && <div style={{ marginTop: '5px' }}>Next Visit: {moment(selectedRecord.next_visit_date).format("DD-MM-YYYY")}</div>}
                         </div>
 
@@ -3159,7 +3895,7 @@ const DoctorPrescriptionEntry = () => {
                             <Button
                                 type="primary"
                                 size="small"
-                                onClick={() => handleViewBill(record.id, 1)}
+                                onClick={() => handleViewBill(record.invoice_no, 1)}
                             >
                                 View
                             </Button>

@@ -58,6 +58,9 @@ const PatientRegistration = () => {
     const [activeShortcut, setActiveShortcut] = useState(null);
     const [showSideCard, setShowSideCard] = useState(false);
 
+    const [advanceBalance, setAdvanceBalance] = useState(0);
+    const [overallPending, setOverallPending] = useState(0);
+
     // Get all focusable inputs
     const getAllInputs = useCallback(() => {
         const inputs = Array.from(
@@ -127,6 +130,8 @@ const PatientRegistration = () => {
             searchForm.resetFields();
             setExistingPatient(false);
             setPatientData(null);
+            setAdvanceBalance(0);
+            setOverallPending(0);
         }
         // F2 = Focus search input
         if (e.key === 'F2') {
@@ -219,6 +224,8 @@ const PatientRegistration = () => {
                 if (data.count > 0) {
                     setPatientData(data.pat_id);
                     setExistingPatient(true);
+                    setAdvanceBalance(data.adv_payment);
+                    setOverallPending(data.pending);
 
                     const patient = data.search_select?.[0] || {};
 
@@ -229,7 +236,12 @@ const PatientRegistration = () => {
                     const org = data.org_select?.[0];
                     const dept = data.dep_select?.[0];
                     const consult = data.consultation_selectt?.[0];
-                    const patient_category = data.patient_cat?.[0];
+                    const cats = data.patient_cat || [];
+                    const matchedCat = cats.find(c =>
+                        String(c.id) === String(patient.patient_category) ||
+                        (c.category_name && c.category_name.toLowerCase().trim() === String(patient.patient_category).toLowerCase().trim())
+                    );
+                    const patientCategoryVal = matchedCat ? matchedCat.id : (Number(patient.patient_category) || patient.patient_category || 2);
 
                     form.setFieldsValue({
                         pat_id: data.pat_id,
@@ -274,7 +286,7 @@ const PatientRegistration = () => {
                         reg_fees: '',
                         d_c_fees: '',
                         card_type: '',
-                        patient_category: patient_category?.id || '2',
+                        patient_category: patientCategoryVal,
 
                         ip_ad_date: null,
                         ward_type: '',
@@ -343,6 +355,8 @@ const PatientRegistration = () => {
             if (data.count > 0) {
                 setPatientData(data.pat_id);
                 setExistingPatient(true);
+                setAdvanceBalance(data.adv_payment);
+                setOverallPending(data.pending);
 
                 const patient = data.search_select?.[0] || {};
 
@@ -353,6 +367,12 @@ const PatientRegistration = () => {
                 const org = data.org_select?.[0];
                 const dept = data.dep_select?.[0];
                 const consult = data.consultation_selectt?.[0];
+                const cats = data.patient_cat || [];
+                const matchedCat = cats.find(c =>
+                    String(c.id) === String(patient.patient_category) ||
+                    (c.category_name && c.category_name.toLowerCase().trim() === String(patient.patient_category).toLowerCase().trim())
+                );
+                const patientCategoryVal = matchedCat ? matchedCat.id : (Number(patient.patient_category) || patient.patient_category || 2);
 
                 form.setFieldsValue({
                     pat_id: data.pat_id,
@@ -397,7 +417,7 @@ const PatientRegistration = () => {
                     reg_fees: '',
                     d_c_fees: '',
                     card_type: '',
-                    patient_category: '2',
+                    patient_category: patientCategoryVal,
 
                     ip_ad_date: null,
                     ward_type: '',
@@ -409,6 +429,8 @@ const PatientRegistration = () => {
 
                 setExistingPatient(false);
                 setPatientData(null);
+                setAdvanceBalance(0);
+                setOverallPending(0);
                 form.resetFields();
 
                 if (isMobileNumber) {
@@ -456,16 +478,29 @@ const PatientRegistration = () => {
             }
             const endpoint = existingPatient ? '/search_patient_edit_new' : '/store_patient_new';
             const response = await axios.post(BASE_URL + endpoint, data);
-            Swal.fire('success', existingPatient ? 'Patient updated successfully' : 'Patient created successfully', 'success');
-            if (response.data.data == 'bill_create') {
-                navigate('/Billing/Bill_items/' + response.data.patient_id + '/' + response.data.bill_id + '/' + response.data.visit_id);
+
+            if (response.status == '200' && response.data.status == '1') {
+
+                Swal.fire('success', existingPatient ? 'Patient updated successfully' : 'Patient created successfully', 'success');
+                if (response.data.data == 'bill_create') {
+                    navigate('/Billing/Bill_items_new/' + response.data.patient_id + '/' + response.data.bill_id + '/' + response.data.visit_id);
+                }
+                setExistingPatient(false);
+                setPatientData(null);
+                setAdvanceBalance(0);
+                setOverallPending(0);
+                form.resetFields();
+            } else {
+                Swal.fire(
+                    'Warning',
+                    response.data.message || 'Error submitting form',
+                    'warning'
+                );
             }
-            setExistingPatient(false);
-            setPatientData(null);
-            form.resetFields();
+
         } catch (error) {
             console.error('Error submitting form:', error);
-            Swal.fire('error', error?.data?.data?.message || 'Error submitting form', 'error');
+            Swal.fire('error', error.message || 'Error submitting form', 'error');
         } finally {
             setLoading(false);
         }
@@ -1084,8 +1119,6 @@ const PatientRegistration = () => {
                 <ShortcutsBar />
             </div>
 
-
-
             <div className="pr-content">
 
                 {existingPatient ? (
@@ -1093,7 +1126,11 @@ const PatientRegistration = () => {
                     <div className="pr-form-card">
                         <div className="pr-form-card-header revisit">
                             <h4>📑 REVISIT REGISTRATION</h4>
-                            {patientData && <span className="pr-pat-badge" style={{ fontSize: 16, color: "#ffffffff" }}>ID: {patientData}</span>}
+                            <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+                                <span className="pr-pat-badge" style={{ fontSize: 12, color: "#ffffffff", backgroundColor: "#27ae60", borderColor: "rgba(255,255,255,0.6)" }}>Advance Balance: {advanceBalance}</span>
+                                <span className="pr-pat-badge" style={{ fontSize: 12, color: "#ffffffff", backgroundColor: "#cf02f8b7", borderColor: "rgba(255,255,255,0.6)" }}>Overall Pending: {overallPending}</span>
+                                <span className="pr-pat-badge" style={{ fontSize: 16, color: "#ffffffff" }}>ID: {patientData}</span>
+                            </div>
                         </div>
                         <div className="pr-form-card-body">
                             <div className="pr-search-section" style={{ background: "#f9fbfc", padding: "10px", borderRadius: "var(--radius-sm)", marginBottom: "15px", border: "1px solid var(--border)" }}>
@@ -1298,11 +1335,10 @@ const PatientRegistration = () => {
                                                     <Col span={8} sm={12} xs={12} md={6} lg={6}>
                                                         <Form.Item name="c_doctor" label="Consulting Doctor" rules={[{ required: true }]}>
                                                             <Select showSearch optionFilterProp="children" filterOption={(input, option) => option?.children?.toLowerCase().includes(input.toLowerCase())}>
-                                                                {/* {doctors.map(doctor => <Option key={doctor.doc_name} value={doctor.doc_name}>{doctor.doc_name}</Option>)} */}
                                                                 {doctors.map((doctor, index) => (
                                                                     <Option
                                                                         key={doctor.doc_id || `${doctor.doc_name}-${index}`}
-                                                                        value={doctor.doc_name}
+                                                                        value={doctor.doc_id}
                                                                     >
                                                                         {doctor.doc_name}
                                                                     </Option>
@@ -1355,7 +1391,7 @@ const PatientRegistration = () => {
                                                         <Tooltip title="Reset form (Alt+R)">
                                                             <Button
                                                                 icon={<ReloadOutlined />}
-                                                                onClick={() => { form.resetFields(); searchForm.resetFields(); setExistingPatient(false); setPatientData(null); }}
+                                                                onClick={() => { form.resetFields(); searchForm.resetFields(); setExistingPatient(false); setPatientData(null); setAdvanceBalance(0); setOverallPending(0); }}
                                                                 style={{ borderRadius: 'var(--radius-sm)', height: 40, borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
                                                             />
                                                         </Tooltip>
@@ -1659,7 +1695,7 @@ const PatientRegistration = () => {
                                                                 {doctors.map((doctor, index) => (
                                                                     <Option
                                                                         key={doctor.doc_id || `${doctor.doc_name}-${index}`}
-                                                                        value={doctor.doc_name}
+                                                                        value={doctor.doc_id}
                                                                     >
                                                                         {doctor.doc_name}
                                                                     </Option>
@@ -1711,7 +1747,7 @@ const PatientRegistration = () => {
                                                         <Tooltip title="Reset form (Alt+R)">
                                                             <Button
                                                                 icon={<ReloadOutlined />}
-                                                                onClick={() => { form.resetFields(); searchForm.resetFields(); }}
+                                                                onClick={() => { form.resetFields(); searchForm.resetFields(); setExistingPatient(false); setPatientData(null); setAdvanceBalance(0); setOverallPending(0); }}
                                                                 style={{ borderRadius: 'var(--radius-sm)', height: 40, borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
                                                             />
                                                         </Tooltip>
