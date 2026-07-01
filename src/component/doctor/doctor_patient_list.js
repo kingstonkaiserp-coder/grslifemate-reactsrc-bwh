@@ -5,7 +5,7 @@ import axios from "axios";
 import moment from "moment";
 import { BASE_URL, NODE_BASE_URL } from "../../App";
 import { useNavigate } from "react-router-dom";
-import { EyeOutlined, UserOutlined } from "@ant-design/icons";
+import { EyeOutlined, UserOutlined, HeartOutlined } from "@ant-design/icons";
 import { IoSearchSharp } from "react-icons/io5";
 import { RiResetRightLine } from "react-icons/ri";
 import Swal from "sweetalert2";
@@ -105,6 +105,10 @@ const DoctorPatientList = () => {
 
     const handleOpenPrescription = (patientId, visitId) => {
         navigate(`/Doctor/prescription_entry/${patientId}/${visitId}`);
+    };
+
+    const handleOpenVitals = (patientId, visitId) => {
+        navigate(`/Doctor/visit_vitals_entry/${patientId}/${visitId}`);
     };
 
     if (loading) {
@@ -293,7 +297,7 @@ const DoctorPatientList = () => {
                                     )}
                                 </td>
                                 <td>
-                                    <div style={{ textAlign: "center" }}>
+                                    <div style={{ textAlign: "center", display: "flex", justifyContent: "center", gap: "8px" }}>
                                         <Button
                                             size="small"
                                             style={{ backgroundColor: "#050098ff", color: "white" }}
@@ -306,6 +310,15 @@ const DoctorPatientList = () => {
                                                 ? "View"
                                                 : "Enter"}
                                         </Button>
+                                        {/* <Button
+                                            size="small"
+                                            style={{ backgroundColor: "#0d6e8a", color: "white" }}
+                                            onClick={() =>
+                                                handleOpenVitals(record.patient_id, record.visit_id)
+                                            }
+                                        >
+                                            <HeartOutlined /> Vitals
+                                        </Button> */}
                                     </div>
                                 </td>
                             </tr>

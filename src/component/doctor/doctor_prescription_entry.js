@@ -15,6 +15,8 @@ import {
     Tag,
     Tabs,
     AutoComplete,
+    Alert,
+    notification,
 } from "antd";
 import axios from "axios";
 import moment from "moment";
@@ -28,6 +30,8 @@ import {
     DeleteOutlined,
     ReloadOutlined,
     AudioOutlined,
+    UploadOutlined,
+    FolderOpenOutlined,
 } from "@ant-design/icons";
 import Swal from "sweetalert2";
 import jsPDF from "jspdf";
@@ -420,9 +424,14 @@ const DoctorPrescriptionEntry = () => {
     const [xrayModal, setXrayModal] = useState(false);
     const [xrayNotes, setXrayNotes] = useState([]);
     const [xrayNotesModal, setXrayNotesModal] = useState(false);
+    const [uploadedFilesModalOpen, setUploadedFilesModalOpen] = useState(false);
     const [xrayLoading, setXrayLoading] = useState(false);
     const [viewRecordModal, setViewRecordModal] = useState(false);
     const [selectedRecord, setSelectedRecord] = useState(null);
+    const [vitalsList, setVitalsList] = useState([]);
+    const [notifications, setNotifications] = useState([]);
+    const [dismissedNotifications, setDismissedNotifications] = useState([]);
+    const [vitalsAlertDismissed, setVitalsAlertDismissed] = useState(false);
 
     const doctorId = localStorage.getItem("emp_id");
     const doctorName = localStorage.getItem("name");
@@ -430,6 +439,7 @@ const DoctorPrescriptionEntry = () => {
     const [listeningField, setListeningField] = useState(null);
     const [recognition, setRecognition] = useState(null);
     const activeFieldRef = React.useRef(null);
+    const isProgrammaticDestroy = React.useRef(false);
 
     // Notes autocomplete states
     const [mentionTrigger, setMentionTrigger] = useState(null); // '#' or '@' or null
@@ -440,6 +450,8 @@ const DoctorPrescriptionEntry = () => {
     const [mentionLoading, setMentionLoading] = useState(false);
     const [notesMedicines, setNotesMedicines] = useState([]);
     const [notesDiagnostics, setNotesDiagnostics] = useState([]);
+    const [externalReports, setExternalReports] = useState([]);
+    const [uploadRemarks, setUploadRemarks] = useState("");
 
     // Scroll active item into view during arrow key navigation
     useEffect(() => {
@@ -730,7 +742,19 @@ const DoctorPrescriptionEntry = () => {
             });
         }
 
-        const newText = beforeText + insertedName + " " + afterText;
+        // Format mention item as a bullet point
+        let finalInsertedName = insertedName;
+        const checkText = beforeText.trim();
+        const hasBullet = checkText.endsWith("•");
+        if (!hasBullet) {
+            if (beforeText === "" || beforeText.endsWith("\n") || beforeText.endsWith("\r")) {
+                finalInsertedName = "• " + insertedName;
+            } else {
+                finalInsertedName = "\n• " + insertedName;
+            }
+        }
+
+        const newText = beforeText + finalInsertedName + " " + afterText;
         form.setFieldsValue({ casuality_notes: newText });
 
         setMentionTrigger(null);
@@ -745,7 +769,7 @@ const DoctorPrescriptionEntry = () => {
                 if (textarea) {
                     textarea.focus();
                     if (typeof textarea.setSelectionRange === "function") {
-                        const newCursorPos = mentionIndex + insertedName.length + 1;
+                        const newCursorPos = mentionIndex + finalInsertedName.length + 1;
                         textarea.setSelectionRange(newCursorPos, newCursorPos);
                     }
                 }
@@ -757,7 +781,7 @@ const DoctorPrescriptionEntry = () => {
         if (!tagName) return;
         const currentNotes = form.getFieldValue("casuality_notes") || "";
         const tag = `${trigger}${tagName}`;
-        
+
         const lines = currentNotes.split(/\r?\n/);
         const newLines = lines.map(line => {
             if (line.trim().toLowerCase() === tag.toLowerCase()) {
@@ -767,18 +791,220 @@ const DoctorPrescriptionEntry = () => {
             const regex = new RegExp(`(^|\\s)${escapedTag}(\\s|$)`, "gi");
             return line.replace(regex, "$1$2").replace(/\s{2,}/g, " ").trim();
         });
-        
+
         const newNotes = newLines
             .filter(line => line.trim().length > 0)
             .join('\n');
-            
+
         form.setFieldsValue({ casuality_notes: newNotes });
+    };
+
+    const handleReportUpload = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        // Validation (Max 20MB)
+        if (file.size > 20 * 1024 * 1024) {
+            message.error("File size cannot exceed 20MB");
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = async (event) => {
+            const base64Data = event.target.result;
+            try {
+                setLoading(true);
+                const response = await axios.post(`${NODE_BASE_URL}/doctor/upload_report`, {
+                    fileData: base64Data,
+                    fileName: file.name,
+                    remarks: uploadRemarks,
+                    patient_id: patient_id,
+                    visit_id: visit_id,
+                    doctor_id: doctorId,
+                    doctor_name: doctorName
+                });
+
+                if (response.data.success) {
+                    const newReport = {
+                        id: response.data.id,
+                        name: file.name,
+                        url: response.data.fileUrl,
+                        remarks: uploadRemarks,
+                        uploadedAt: response.data.uploadedAt || new Date().toLocaleString()
+                    };
+                    setExternalReports(prev => [...prev, newReport]);
+                    setUploadRemarks("");
+                    message.success("Report uploaded successfully!");
+                }
+            } catch (error) {
+                console.error("Report upload failed:", error);
+                message.error("Failed to upload report");
+            } finally {
+                setLoading(false);
+                // Clear the input value so user can upload same file again
+                e.target.value = null;
+            }
+        };
+        reader.readAsDataURL(file);
+    };
+
+    // Fetch patient vitals logs
+    const fetchVitalsList = async () => {
+        try {
+            const res = await axios.get(`${NODE_BASE_URL}/doctor/patient_vitals/${patient_id}`);
+            if (res.data.success) {
+                const vitals = res.data.vitals || [];
+                setVitalsList(vitals);
+
+                // Auto-fill vitals form fields with the last vital entry if form is empty
+                if (vitals.length > 0) {
+                    const latestVital = vitals[0];
+                    const currentFields = form.getFieldsValue();
+                    if (!currentFields.bp_systolic && !currentFields.bp_diastolic && !currentFields.pulse && !currentFields.spo2) {
+                        form.setFieldsValue({
+                            bp_systolic: latestVital.bp_systolic,
+                            bp_diastolic: latestVital.bp_diastolic,
+                            pulse: latestVital.pulse,
+                            spo2: latestVital.spo2,
+                            temperature: latestVital.temperature,
+                            weight: latestVital.weight,
+                            height: latestVital.height,
+                            bmi: latestVital.bmi,
+                            grbs: latestVital.grbs,
+                        });
+                    }
+                }
+            }
+        } catch (error) {
+            console.error("Failed to load patient vitals logs:", error);
+        }
+    };
+
+    // Fetch patient persistent notifications
+    const fetchPatientNotifications = async () => {
+        try {
+            const res = await axios.get(`${NODE_BASE_URL}/doctor/patient_notifications/${patient_id}`);
+            if (res.data.success) {
+                setNotifications(res.data.notifications || []);
+            }
+        } catch (error) {
+            console.error("Failed to load patient notifications:", error);
+        }
+    };
+
+    // Check vitals for abnormal ranges and return list of warning strings
+    const getAbnormalVitalsWarnings = (v) => {
+        if (!v) return [];
+        const warnings = [];
+
+        // BP Systolic
+        if (v.bp_systolic) {
+            const sys = parseFloat(v.bp_systolic);
+            if (!isNaN(sys)) {
+                if (sys > 140) warnings.push(`BP Systolic is High (${sys} mmHg, normal: 90-140)`);
+                if (sys < 90) warnings.push(`BP Systolic is Low (${sys} mmHg, normal: 90-140)`);
+            }
+        }
+        // BP Diastolic
+        if (v.bp_diastolic) {
+            const dia = parseFloat(v.bp_diastolic);
+            if (!isNaN(dia)) {
+                if (dia > 90) warnings.push(`BP Diastolic is High (${dia} mmHg, normal: 60-90)`);
+                if (dia < 60) warnings.push(`BP Diastolic is Low (${dia} mmHg, normal: 60-90)`);
+            }
+        }
+        // Pulse
+        if (v.pulse) {
+            const pls = parseFloat(v.pulse);
+            if (!isNaN(pls)) {
+                if (pls > 100) warnings.push(`Pulse is High (${pls} bpm, normal: 60-100)`);
+                if (pls < 60) warnings.push(`Pulse is Low (${pls} bpm, normal: 60-100)`);
+            }
+        }
+        // Temperature
+        if (v.temperature) {
+            const temp = parseFloat(v.temperature);
+            if (!isNaN(temp)) {
+                if (temp > 99.5) warnings.push(`Temperature is High (${temp} °F, normal: 95.0-99.5)`);
+                if (temp < 95.0) warnings.push(`Temperature is Low (${temp} °F, normal: 95.0-99.5)`);
+            }
+        }
+        // SpO2
+        if (v.spo2) {
+            const o2 = parseFloat(v.spo2);
+            if (!isNaN(o2)) {
+                if (o2 < 95) warnings.push(`SpO2 is Low (${o2}%, normal: 95-100)`);
+            }
+        }
+        // GRBS
+        if (v.grbs) {
+            const glucose = parseFloat(v.grbs);
+            if (!isNaN(glucose)) {
+                if (glucose > 180) warnings.push(`GRBS is High (${glucose} mg/dl, normal: 70-180)`);
+                if (glucose < 70) warnings.push(`GRBS is Low (${glucose} mg/dl, normal: 70-180)`);
+            }
+        }
+
+        return warnings;
+    };
+
+    const handleSaveVitalEntry = async () => {
+        try {
+            // Get current form values for vitals
+            const bp_sys = form.getFieldValue("bp_systolic");
+            const bp_dia = form.getFieldValue("bp_diastolic");
+            const pulse = form.getFieldValue("pulse");
+            const spo2 = form.getFieldValue("spo2");
+            const temp = form.getFieldValue("temperature");
+            const weight = form.getFieldValue("weight");
+            const height = form.getFieldValue("height");
+            const bmi = form.getFieldValue("bmi");
+            const grbs = form.getFieldValue("grbs");
+
+            if (!bp_sys && !bp_dia && !pulse && !spo2 && !temp && !weight && !height && !grbs) {
+                message.warning("Please fill in at least one vital parameter before logging.");
+                return;
+            }
+
+            setLoading(true);
+            const payload = {
+                patient_id,
+                visit_id,
+                bp: `${bp_sys || ""}/${bp_dia || ""}`,
+                bp_systolic: bp_sys,
+                bp_diastolic: bp_dia,
+                pulse,
+                temperature: temp,
+                weight,
+                height,
+                bmi,
+                spo2,
+                grbs,
+                doctor_id: doctorId,
+                doctor_name: doctorName
+            };
+
+            const res = await axios.post(`${NODE_BASE_URL}/doctor/save_vital`, payload);
+            if (res.data.success) {
+                message.success("Vitals log entry saved successfully!");
+                // Refresh vitals list
+                fetchVitalsList();
+            } else {
+                message.error("Failed to save vitals log.");
+            }
+        } catch (error) {
+            console.error("Save vitals log error:", error);
+            message.error("Failed to save vitals log to database.");
+        } finally {
+            setLoading(false);
+        }
     };
 
     // Load Patient Profile & Prescription
     const fetchPatientInfo = async () => {
         try {
             setLoading(true);
+            setVitalsAlertDismissed(false);
             const res = await axios.get(
                 `${NODE_BASE_URL}/doctor/patient_info/${patient_id}/${visit_id}`
             );
@@ -793,6 +1019,9 @@ const DoctorPrescriptionEntry = () => {
 
             setDepartment(res.data.department);
             setPatientCategory(res.data.patient_cat);
+
+            fetchVitalsList();
+            fetchPatientNotifications();
 
             if (res.data.prescription) {
                 const prescription = res.data.prescription;
@@ -833,6 +1062,7 @@ const DoctorPrescriptionEntry = () => {
                     spo2: prescription.spo2,
                     height: prescription.height,
                     bmi: prescription.bmi,
+                    grbs: prescription.grbs,
                     allergy_notes: prescription.allergy_notes,
                     pmh: prescription.pmh,
                     surgical: prescription.surgical,
@@ -893,9 +1123,16 @@ const DoctorPrescriptionEntry = () => {
                 } else {
                     setNotesDiagnostics([]);
                 }
+
+                if (prescription.external_reports) {
+                    setExternalReports(prescription.external_reports);
+                } else {
+                    setExternalReports(res.data.external_reports || []);
+                }
             } else {
                 setNotesMedicines([]);
                 setNotesDiagnostics([]);
+                setExternalReports(res.data.external_reports || []);
                 const pCat = res.data.patient?.patient_category;
                 const parsedCategory = pCat ? String(pCat) : undefined;
 
@@ -942,10 +1179,6 @@ const DoctorPrescriptionEntry = () => {
     };
 
     const removeMedicineRow = (index) => {
-        const removedMed = medicines[index];
-        if (removedMed && removedMed.medicine_name) {
-            removeTagFromNotes(removedMed.medicine_name, "#");
-        }
         const newMedicines = medicines.filter((_, i) => i !== index);
         setMedicines(newMedicines);
     };
@@ -1117,6 +1350,7 @@ const DoctorPrescriptionEntry = () => {
         setAllergies([]);
         setNotesMedicines([]);
         setNotesDiagnostics([]);
+        setExternalReports([]);
         setMentionTrigger(null);
         setMentionSearch("");
         setMentionIndex(-1);
@@ -1294,6 +1528,7 @@ const DoctorPrescriptionEntry = () => {
                 spo2: values.spo2,
                 height: values.height,
                 bmi: values.bmi,
+                grbs: values.grbs,
                 allergies: allergies,
                 allergy_notes: values.allergy_notes,
                 pmh: values.pmh,
@@ -1322,7 +1557,8 @@ const DoctorPrescriptionEntry = () => {
                 next_visit_date: values.next_visit_date
                     ? values.next_visit_date.format("YYYY-MM-DD")
                     : null,
-                referral: values.referral
+                referral: values.referral,
+                external_reports: externalReports
             };
 
             await axios.post(
@@ -1423,6 +1659,7 @@ const DoctorPrescriptionEntry = () => {
                 spo2: values.spo2,
                 height: values.height,
                 bmi: values.bmi,
+                grbs: values.grbs,
                 allergies: allergies,
                 allergy_notes: values.allergy_notes,
                 pmh: values.pmh,
@@ -1451,7 +1688,8 @@ const DoctorPrescriptionEntry = () => {
                 next_visit_date: values.next_visit_date
                     ? values.next_visit_date.format("YYYY-MM-DD")
                     : null,
-                referral: values.referral
+                referral: values.referral,
+                external_reports: externalReports
             };
 
             await axios.post(
@@ -1500,7 +1738,7 @@ const DoctorPrescriptionEntry = () => {
             doc.text("Clinical Findings (Vitals):", 10, yPos);
             yPos += 6;
             doc.setFont("helvetica", "normal");
-            doc.text(`BP: ${values.bp_systolic || ""}/${values.bp_diastolic || ""} mmHg | Pulse: ${values.pulse || "N/A"} bpm | SpO2: ${values.spo2 || "N/A"}% | Temp: ${values.temperature || "N/A"} | Weight: ${values.weight || "N/A"} | Height: ${values.height || "N/A"} | BMI: ${values.bmi || "N/A"}`, 10, yPos);
+            doc.text(`BP: ${values.bp_systolic || ""}/${values.bp_diastolic || ""} mmHg | Pulse: ${values.pulse || "N/A"} bpm | SpO2: ${values.spo2 || "N/A"}% | Temp: ${values.temperature || "N/A"} | Weight: ${values.weight || "N/A"} | Height: ${values.height || "N/A"} | BMI: ${values.bmi || "N/A"} | GRBS: ${values.grbs || "N/A"} mg/dl`, 10, yPos);
             yPos += 10;
 
             // Allergies & Medical History
@@ -1715,7 +1953,7 @@ const DoctorPrescriptionEntry = () => {
             }
 
             // Casualty / Emergency Notes
-            if (values.casuality_notes) {
+            if (includeSymptoms && values.casuality_notes) {
                 yPos = checkPageBreak(yPos, 15);
                 doc.setFont("helvetica", "bold");
                 doc.text("Notes:", 10, yPos);
@@ -1871,10 +2109,10 @@ const DoctorPrescriptionEntry = () => {
 
         let notesMeds = [];
         try {
-            notesMeds = typeof record.new_medicines === 'string' 
-                ? JSON.parse(record.new_medicines || '[]') 
+            notesMeds = typeof record.new_medicines === 'string'
+                ? JSON.parse(record.new_medicines || '[]')
                 : (record.new_medicines || []);
-        } catch (e) {}
+        } catch (e) { }
 
         const mappedNotesMeds = notesMeds.map(m => ({
             medicine_code: m.medicine_code,
@@ -1892,10 +2130,10 @@ const DoctorPrescriptionEntry = () => {
 
         let notesDiag = [];
         try {
-            notesDiag = typeof record.lab_investigations === 'string' 
-                ? JSON.parse(record.lab_investigations || '[]') 
+            notesDiag = typeof record.lab_investigations === 'string'
+                ? JSON.parse(record.lab_investigations || '[]')
                 : (record.lab_investigations || []);
-        } catch (e) {}
+        } catch (e) { }
 
         const mappedNotesDiag = notesDiag.map(t => ({
             test_code: t.id,
@@ -1953,7 +2191,7 @@ const DoctorPrescriptionEntry = () => {
             const rawSpo2 = record.spo2 ? `${record.spo2}%` : "N/A";
             const rawHeight = record.height ? `${record.height} cm` : "N/A";
             const rawBmi = record.bmi || "N/A";
-            doc.text(`BP: ${rawBp || "N/A"} | Pulse: ${record.pulse || "N/A"} bpm | SpO2: ${rawSpo2} | Temp: ${record.temperature || "N/A"} | Weight: ${record.weight || "N/A"} kg | Height: ${rawHeight} | BMI: ${rawBmi}`, 10, yPos);
+            doc.text(`BP: ${rawBp || "N/A"} | Pulse: ${record.pulse || "N/A"} bpm | SpO2: ${rawSpo2} | Temp: ${record.temperature || "N/A"} | Weight: ${record.weight || "N/A"} kg | Height: ${rawHeight} | BMI: ${rawBmi} | GRBS: ${record.grbs || "N/A"} mg/dl`, 10, yPos);
             yPos += 10;
 
             // Allergies & Medical History
@@ -2180,7 +2418,7 @@ const DoctorPrescriptionEntry = () => {
             }
 
             // Casualty / Emergency Notes
-            if (record.casuality_notes) {
+            if (includeSymptoms && record.casuality_notes) {
                 yPos = checkPageBreak(yPos, 15);
                 doc.setFont("helvetica", "bold");
                 doc.text("Notes:", 10, yPos);
@@ -2394,7 +2632,37 @@ const DoctorPrescriptionEntry = () => {
                         </Row>
                     </SectionCard>
 
-                    <SectionCard title="Vitals" color={COLORS.vitals} icon="🩺">
+                    <SectionCard
+                        title="Vitals"
+                        color={COLORS.vitals}
+                        icon="🩺"
+                        extra={
+                            vitalsList.length > 0 && (
+                                <Button
+                                    type="dashed"
+                                    size="small"
+                                    style={{ color: "#FFF", borderColor: "#FFF", background: "transparent" }}
+                                    onClick={() => {
+                                        const latestVital = vitalsList[0];
+                                        form.setFieldsValue({
+                                            bp_systolic: latestVital.bp_systolic,
+                                            bp_diastolic: latestVital.bp_diastolic,
+                                            pulse: latestVital.pulse,
+                                            spo2: latestVital.spo2,
+                                            temperature: latestVital.temperature,
+                                            weight: latestVital.weight,
+                                            height: latestVital.height,
+                                            bmi: latestVital.bmi,
+                                            grbs: latestVital.grbs,
+                                        });
+                                        message.success("Loaded last logged vitals into form.");
+                                    }}
+                                >
+                                    Load Last Vitals
+                                </Button>
+                            )
+                        }
+                    >
                         <Row gutter={[16, 16]}>
                             <Col xs={24} sm={8}>
                                 <Form.Item label="Blood Pressure (Systolic / Diastolic)" required>
@@ -2425,22 +2693,22 @@ const DoctorPrescriptionEntry = () => {
                             </Col>
                         </Row>
                         <Row gutter={[16, 16]}>
-                            <Col xs={24} sm={12} md={6}>
+                            <Col xs={24} sm={12} md={5}>
                                 <Form.Item label="Temperature" name="temperature">
                                     <Input placeholder="98.6" suffix="°F" className="nav-input" id="temperature" status={getTempStatus()} style={getTempStyle()} />
                                 </Form.Item>
                             </Col>
-                            <Col xs={24} sm={12} md={6}>
+                            <Col xs={24} sm={12} md={5}>
                                 <Form.Item label="Weight" name="weight">
                                     <Input placeholder="65" suffix="kg" className="nav-input" id="weight" />
                                 </Form.Item>
                             </Col>
-                            <Col xs={24} sm={12} md={6}>
+                            <Col xs={24} sm={12} md={5}>
                                 <Form.Item label="Height" name="height">
                                     <Input placeholder="170" suffix="cm" className="nav-input" id="height" />
                                 </Form.Item>
                             </Col>
-                            <Col xs={24} sm={12} md={6}>
+                            <Col xs={24} sm={12} md={5}>
                                 <Form.Item label="BMI" name="bmi">
                                     <Input
                                         readOnly
@@ -2451,7 +2719,122 @@ const DoctorPrescriptionEntry = () => {
                                     />
                                 </Form.Item>
                             </Col>
+                            <Col xs={24} sm={12} md={4}>
+                                <Form.Item label="GRBS" name="grbs">
+                                    <Input placeholder="165" suffix="mg/dl" className="nav-input" id="grbs" />
+                                </Form.Item>
+                            </Col>
                         </Row>
+                        <div style={{ textAlign: "right", marginTop: "10px" }}>
+                            <Button type="primary" onClick={handleSaveVitalEntry} loading={loading}>
+                                Log Current Vitals Entry
+                            </Button>
+                        </div>
+                    </SectionCard>
+
+                    <SectionCard title="Vital Entries Logs" color="#13c2c2" icon="📋">
+                        {vitalsList.length === 0 ? (
+                            <div style={{ textAlign: "center", padding: "20px", color: "#8c8c8c", border: "1px dashed #d9d9d9", borderRadius: "8px" }}>
+                                No vital entries logged for this patient yet.
+                            </div>
+                        ) : (
+                            <div style={{ overflowX: "auto" }}>
+                                <AntTable
+                                    dataSource={vitalsList}
+                                    rowKey="id"
+                                    pagination={{ pageSize: 5 }}
+                                    size="small"
+                                >
+                                    <AntTable.Column
+                                        title="Date/Time"
+                                        dataIndex="created_at"
+                                        render={(text) => moment(text).format("DD-MM-YYYY hh:mm A")}
+                                    />
+                                    <AntTable.Column
+                                        title="BP (mmHg)"
+                                        render={(_, r) => {
+                                            const abnormal = r.bp_systolic > 140 || r.bp_systolic < 90 || r.bp_diastolic > 90 || r.bp_diastolic < 60;
+                                            return <span style={{ color: abnormal ? "#d4380d" : "inherit", fontWeight: abnormal ? "bold" : "normal" }}>{r.bp_systolic}/{r.bp_diastolic}</span>;
+                                        }}
+                                    />
+                                    <AntTable.Column
+                                        title="Pulse (bpm)"
+                                        render={(_, r) => {
+                                            const abnormal = r.pulse > 100 || r.pulse < 60;
+                                            return <span style={{ color: abnormal ? "#d4380d" : "inherit", fontWeight: abnormal ? "bold" : "normal" }}>{r.pulse || "-"}</span>;
+                                        }}
+                                    />
+                                    <AntTable.Column
+                                        title="Temp (°F)"
+                                        render={(_, r) => {
+                                            const abnormal = r.temperature > 99.5 || r.temperature < 95.0;
+                                            return <span style={{ color: abnormal ? "#d4380d" : "inherit", fontWeight: abnormal ? "bold" : "normal" }}>{r.temperature || "-"}</span>;
+                                        }}
+                                    />
+                                    <AntTable.Column
+                                        title="SpO₂ (%)"
+                                        render={(_, r) => {
+                                            const abnormal = r.spo2 < 95;
+                                            return <span style={{ color: abnormal ? "#d4380d" : "inherit", fontWeight: abnormal ? "bold" : "normal" }}>{r.spo2 || "-"}</span>;
+                                        }}
+                                    />
+                                    <AntTable.Column
+                                        title="GRBS (mg/dl)"
+                                        render={(_, r) => {
+                                            const abnormal = r.grbs > 180 || r.grbs < 70;
+                                            return <span style={{ color: abnormal ? "#d4380d" : "inherit", fontWeight: abnormal ? "bold" : "normal" }}>{r.grbs || "-"}</span>;
+                                        }}
+                                    />
+                                    <AntTable.Column
+                                        title="Weight / Height / BMI"
+                                        render={(_, r) => `${r.weight || "-"} kg / ${r.height || "-"} cm / ${r.bmi || "-"}`}
+                                    />
+                                    <AntTable.Column title="Logged By" dataIndex="doctor_name" />
+                                    <AntTable.Column
+                                        title="Action"
+                                        render={(_, r) => (
+                                            <Button
+                                                type="text"
+                                                danger
+                                                size="small"
+                                                onClick={() => {
+                                                    Swal.fire({
+                                                        title: "Delete Vital Log",
+                                                        text: "Are you sure you want to delete this vital log entry?",
+                                                        icon: "warning",
+                                                        showCancelButton: true,
+                                                        confirmButtonColor: "#d33",
+                                                        cancelButtonColor: "#3085d6",
+                                                        confirmButtonText: "Yes, Delete",
+                                                        cancelButtonText: "No"
+                                                    }).then(async (result) => {
+                                                        if (result.isConfirmed) {
+                                                            try {
+                                                                setLoading(true);
+                                                                const res = await axios.delete(`${NODE_BASE_URL}/doctor/delete_vital/${r.id}`);
+                                                                if (res.data.success) {
+                                                                    message.success("Vital log deleted successfully.");
+                                                                    fetchVitalsList();
+                                                                } else {
+                                                                    message.error("Failed to delete vital log.");
+                                                                }
+                                                            } catch (err) {
+                                                                console.error("Delete vital error:", err);
+                                                                message.error("Failed to delete vital log from database.");
+                                                            } finally {
+                                                                setLoading(false);
+                                                            }
+                                                        }
+                                                    });
+                                                }}
+                                            >
+                                                Delete
+                                            </Button>
+                                        )}
+                                    />
+                                </AntTable>
+                            </div>
+                        )}
                     </SectionCard>
                 </div>
             )
@@ -2804,6 +3187,86 @@ const DoctorPrescriptionEntry = () => {
                         </Row>
                     </SectionCard>
 
+                    <SectionCard title="Patient Alert / Notification Board" color="#1890ff" icon="🔔">
+                        <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                            <TextArea
+                                id="new_notification_input"
+                                rows={2}
+                                placeholder="Type a special instruction or clinical alert for this patient (e.g., patient is allergic to sulfa drugs, diabetic history, etc.). This will persist and show as a banner in future visits."
+                            />
+                            <div style={{ textAlign: "right" }}>
+                                <Button
+                                    type="primary"
+                                    onClick={async () => {
+                                        const textarea = document.getElementById("new_notification_input");
+                                        const val = textarea ? textarea.value.trim() : "";
+                                        if (!val) {
+                                            message.warning("Please type a notification message first.");
+                                            return;
+                                        }
+                                        try {
+                                            setLoading(true);
+                                            const payload = {
+                                                patient_id,
+                                                doctor_id: doctorId,
+                                                doctor_name: doctorName,
+                                                message: val
+                                            };
+                                            const res = await axios.post(`${NODE_BASE_URL}/doctor/save_notification`, payload);
+                                            if (res.data.success) {
+                                                message.success("Notification saved successfully!");
+                                                if (textarea) textarea.value = "";
+                                                // Refresh active notifications
+                                                fetchPatientNotifications();
+                                            } else {
+                                                message.error("Failed to save notification.");
+                                            }
+                                        } catch (err) {
+                                            console.error(err);
+                                            message.error("Failed to save notification to database.");
+                                        } finally {
+                                            setLoading(false);
+                                        }
+                                    }}
+                                >
+                                    Save Alert / Notification
+                                </Button>
+                            </div>
+
+                            <div style={{ marginTop: "15px" }}>
+                                <h5 style={{ fontWeight: "600", marginBottom: "10px", color: "#1890ff" }}>Active Patient Alerts</h5>
+                                {notifications.length === 0 ? (
+                                    <span style={{ fontStyle: "italic", color: "#8c8c8c", fontSize: "13px" }}>No active alerts set for this patient.</span>
+                                ) : (
+                                    <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                                        {notifications.map(notif => (
+                                            <div key={notif.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#f5f5f5", padding: "8px 12px", borderRadius: "6px", border: "1px solid #d9d9d9" }}>
+                                                <span style={{ fontSize: "13px", color: "#333", fontWeight: "500" }}>{notif.message}</span>
+                                                <Button
+                                                    type="text"
+                                                    danger
+                                                    size="small"
+                                                    onClick={async () => {
+                                                        try {
+                                                            await axios.post(`${NODE_BASE_URL}/doctor/close_notification/${notif.id}`);
+                                                            message.success("Alert removed permanently.");
+                                                            fetchPatientNotifications();
+                                                        } catch (err) {
+                                                            console.error("Failed to delete notification:", err);
+                                                            message.error("Failed to remove alert.");
+                                                        }
+                                                    }}
+                                                >
+                                                    Remove
+                                                </Button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </SectionCard>
+
                     {/* Medicines (Rx) Card */}
                     <SectionCard
                         title="Medicines (Rx)"
@@ -2843,333 +3306,323 @@ const DoctorPrescriptionEntry = () => {
                                         </tr>
                                     ) : (
                                         medicines.map((med, index) => (
-                                        <tr key={index}>
-                                            <td style={{ padding: "6px", border: "1px solid #ddd" }}>
-                                                <Select
-                                                    showSearch
-                                                    placeholder="Search medicine"
-                                                    className="nav-input"
-                                                    style={{ width: "100%", minWidth: "180px" }}
-                                                    popupMatchSelectWidth={false}
-                                                    value={med.medicine_name || undefined}
-                                                    onSearch={(value) => {
-                                                        if (value && value !== med.medicine_name) {
-                                                            searchMedicine(value);
-                                                        }
-                                                    }}
-                                                    onChange={(value, option) => {
-                                                        const performUpdate = () => {
-                                                            const oldMedicineName = med.medicine_name;
-                                                            if (oldMedicineName && oldMedicineName !== value) {
-                                                                removeTagFromNotes(oldMedicineName, "#");
-                                                            }
-                                                            setMedicines(prevMedicines => {
-                                                                const newMedicines = [...prevMedicines];
-                                                                let guessedFormat = guessFormat(value);
-                                                                let guessedFrequencyType = "STANDARD";
-                                                                let defaultFreq = "1-0-0-0 (After Food)";
-
-                                                                newMedicines[index] = {
-                                                                    ...newMedicines[index],
-                                                                    medicine_name: value,
-                                                                    medicine_code: option?.key || "",
-                                                                    format: guessedFormat,
-                                                                    frequency_type: guessedFrequencyType,
-                                                                    frequency: defaultFreq,
-                                                                    total_qty: calculateTotalQty(defaultFreq, newMedicines[index].duration, guessedFrequencyType, guessedFormat)
-                                                                };
-                                                                return newMedicines;
-                                                            });
-
-                                                            if (value) {
-                                                                const currentNotes = form.getFieldValue("casuality_notes") || "";
-                                                                const updatedNotes = currentNotes ? `${currentNotes.trim()}\n#${value}` : `#${value}`;
-                                                                form.setFieldsValue({ casuality_notes: updatedNotes });
-                                                            }
-                                                        };
-
-                                                        if (option?.qty !== undefined && option.qty <= 0) {
-                                                            Swal.fire({
-                                                                title: "Stock Alert",
-                                                                text: "this no stock are you proceed ?",
-                                                                icon: "warning",
-                                                                showCancelButton: true,
-                                                                confirmButtonColor: "#3085d6",
-                                                                cancelButtonColor: "#d33",
-                                                                confirmButtonText: "Yes, proceed",
-                                                                cancelButtonText: "Cancel"
-                                                            }).then((result) => {
-                                                                if (result.isConfirmed) {
-                                                                    performUpdate();
-                                                                }
-                                                            });
-                                                        } else {
-                                                            performUpdate();
-                                                        }
-                                                    }}
-                                                    filterOption={false}
-                                                >
-                                                    {medicineOptions.map((option) => (
-                                                        <Option
-                                                            key={option.medicine_code}
-                                                            value={option.name}
-                                                            qty={option.qty}
-                                                        >
-                                                            {option.name} {option.qty !== undefined ? `(Stock: ${option.qty})` : ""}
-                                                        </Option>
-                                                    ))}
-                                                </Select>
-                                            </td>
-                                            <td style={{ padding: "6px", border: "1px solid #ddd" }}>
-                                                <Input
-                                                    placeholder="500mg"
-                                                    className="nav-input"
-                                                    value={med.dosage}
-                                                    onChange={(e) => updateMedicineRow(index, "dosage", e.target.value)}
-                                                />
-                                            </td>
-                                            <td style={{ padding: "6px", border: "1px solid #ddd" }}>
-                                                <Select
-                                                    size="small"
-                                                    className="nav-input"
-                                                    style={{ width: "100%" }}
-                                                    value={med.frequency_type || "STANDARD"}
-                                                    onChange={(val) => {
-                                                        updateMedicineRow(index, "frequency_type", val);
-                                                        if (val === "STANDARD") {
-                                                            updateMedicineRow(index, "frequency", "1-0-0-0 (After Food)");
-                                                        } else {
-                                                            updateMedicineRow(index, "frequency", "");
-                                                        }
-                                                    }}
-                                                >
-                                                    <Option value="STANDARD">STANDARD</Option>
-                                                    <Option value="PERIODIC">PERIODIC</Option>
-                                                    <Option value="INTERVAL">INTERVAL</Option>
-                                                    <Option value="PRN">PRN</Option>
-                                                    <Option value="ONCE">ONCE</Option>
-                                                </Select>
-                                            </td>
-                                            <td style={{ padding: "6px", border: "1px solid #ddd" }}>
-                                                <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                                                    {/* Conditional inputs */}
-                                                    {(med.frequency_type === "STANDARD") ? (
-                                                        <div style={{ display: "flex", gap: "4px", alignItems: "center" }}>
-                                                            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-                                                                <span style={{ fontSize: "10px", color: "#8c8c8c" }}>M</span>
-                                                                <Input
-                                                                    size="small"
-                                                                    className="nav-input"
-                                                                    style={{ width: "38px", textAlign: "center" }}
-                                                                    placeholder="0"
-                                                                    value={focusedInput?.index === index && focusedInput?.field === "morning" && parseFrequency(med.frequency).morning === "0" ? "" : parseFrequency(med.frequency).morning}
-                                                                    onFocus={(e) => {
-                                                                        setFocusedInput({ index, field: "morning" });
-                                                                        if (parseFrequency(med.frequency).morning !== "0") e.target.select();
-                                                                    }}
-                                                                    onBlur={() => setFocusedInput(null)}
-                                                                    onChange={(e) => {
-                                                                        const val = e.target.value;
-                                                                        const p = parseFrequency(med.frequency);
-                                                                        const newFreq = serializeFrequency(val, p.afternoon, p.evening, p.night, p.food);
-                                                                        updateMedicineRow(index, "frequency", newFreq);
-                                                                    }}
-                                                                />
-                                                            </div>
-                                                            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-                                                                <span style={{ fontSize: "10px", color: "#8c8c8c" }}>A</span>
-                                                                <Input
-                                                                    size="small"
-                                                                    className="nav-input"
-                                                                    style={{ width: "38px", textAlign: "center" }}
-                                                                    placeholder="0"
-                                                                    value={focusedInput?.index === index && focusedInput?.field === "afternoon" && parseFrequency(med.frequency).afternoon === "0" ? "" : parseFrequency(med.frequency).afternoon}
-                                                                    onFocus={(e) => {
-                                                                        setFocusedInput({ index, field: "afternoon" });
-                                                                        if (parseFrequency(med.frequency).afternoon !== "0") e.target.select();
-                                                                    }}
-                                                                    onBlur={() => setFocusedInput(null)}
-                                                                    onChange={(e) => {
-                                                                        const val = e.target.value;
-                                                                        const p = parseFrequency(med.frequency);
-                                                                        const newFreq = serializeFrequency(p.morning, val, p.evening, p.night, p.food);
-                                                                        updateMedicineRow(index, "frequency", newFreq);
-                                                                    }}
-                                                                />
-                                                            </div>
-                                                            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-                                                                <span style={{ fontSize: "10px", color: "#8c8c8c" }}>E</span>
-                                                                <Input
-                                                                    size="small"
-                                                                    className="nav-input"
-                                                                    style={{ width: "38px", textAlign: "center" }}
-                                                                    placeholder="0"
-                                                                    value={focusedInput?.index === index && focusedInput?.field === "evening" && parseFrequency(med.frequency).evening === "0" ? "" : parseFrequency(med.frequency).evening}
-                                                                    onFocus={(e) => {
-                                                                        setFocusedInput({ index, field: "evening" });
-                                                                        if (parseFrequency(med.frequency).evening !== "0") e.target.select();
-                                                                    }}
-                                                                    onBlur={() => setFocusedInput(null)}
-                                                                    onChange={(e) => {
-                                                                        const val = e.target.value;
-                                                                        const p = parseFrequency(med.frequency);
-                                                                        const newFreq = serializeFrequency(p.morning, p.afternoon, val, p.night, p.food);
-                                                                        updateMedicineRow(index, "frequency", newFreq);
-                                                                    }}
-                                                                />
-                                                            </div>
-                                                            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-                                                                <span style={{ fontSize: "10px", color: "#8c8c8c" }}>N</span>
-                                                                <Input
-                                                                    size="small"
-                                                                    className="nav-input"
-                                                                    style={{ width: "38px", textAlign: "center" }}
-                                                                    placeholder="0"
-                                                                    value={focusedInput?.index === index && focusedInput?.field === "night" && parseFrequency(med.frequency).night === "0" ? "" : parseFrequency(med.frequency).night}
-                                                                    onFocus={(e) => {
-                                                                        setFocusedInput({ index, field: "night" });
-                                                                        if (parseFrequency(med.frequency).night !== "0") e.target.select();
-                                                                    }}
-                                                                    onBlur={() => setFocusedInput(null)}
-                                                                    onChange={(e) => {
-                                                                        const val = e.target.value;
-                                                                        const p = parseFrequency(med.frequency);
-                                                                        const newFreq = serializeFrequency(p.morning, p.afternoon, p.evening, val, p.food);
-                                                                        updateMedicineRow(index, "frequency", newFreq);
-                                                                    }}
-                                                                />
-                                                            </div>
-                                                            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-                                                                <span style={{ fontSize: "10px", color: "#8c8c8c" }}>Food</span>
-                                                                <Select
-                                                                    size="small"
-                                                                    className="nav-input"
-                                                                    style={{ width: "85px" }}
-                                                                    value={med.frequency ? parseFrequency(med.frequency).food : "After Food"}
-                                                                    onChange={(val) => {
-                                                                        const p = parseFrequency(med.frequency);
-                                                                        const newFreq = serializeFrequency(p.morning, p.afternoon, p.evening, p.night, val === "N/A" ? "" : val);
-                                                                        updateMedicineRow(index, "frequency", newFreq);
-                                                                    }}
-                                                                >
-                                                                    <Option value="N/A">N/A</Option>
-                                                                    <Option value="Before Food">Before</Option>
-                                                                    <Option value="After Food">After</Option>
-                                                                </Select>
-                                                            </div>
-                                                        </div>
-                                                    ) : (
-                                                        <div style={{ display: "flex", gap: "4px", alignItems: "center", width: "100%" }}>
-                                                            <AutoComplete
-                                                                size="small"
-                                                                style={{ flex: 1, minWidth: "150px" }}
-                                                                placeholder="Enter use time frequency..."
-                                                                value={med.frequency || ""}
-                                                                onChange={(val) => {
-                                                                    updateMedicineRow(index, "frequency", val);
-                                                                }}
-                                                                options={
-                                                                    med.frequency_type === "STANDARD"
-                                                                        ? [
-                                                                            { value: "Morning" },
-                                                                            { value: "Night" },
-                                                                            { value: "Morning + Night" },
-                                                                            { value: "Morning + Noon + Night" },
-                                                                            { value: "1-0-1" },
-                                                                            { value: "1-1-1" }
-                                                                        ]
-                                                                        : med.frequency_type === "PERIODIC"
-                                                                            ? [
-                                                                                { value: "Daily" },
-                                                                                { value: "Weekly" },
-                                                                                { value: "Monthly" },
-                                                                                { value: "Every Monday" },
-                                                                                { value: "Every 2 weeks" },
-                                                                                { value: "Every alternate day" }
-                                                                            ]
-                                                                            : med.frequency_type === "INTERVAL"
-                                                                                ? [
-                                                                                    { value: med.format === "Syrup" ? "syrup 4 hours once use" : med.format === "Injection" ? "injection 4 hours once use" : "Every 4 hours" },
-                                                                                    { value: med.format === "Syrup" ? "syrup 6 hours once use" : med.format === "Injection" ? "injection 6 hours once use" : "Every 6 hours" },
-                                                                                    { value: med.format === "Syrup" ? "syrup 8 hours once use" : med.format === "Injection" ? "injection 8 hours once use" : "Every 8 hours" },
-                                                                                    { value: med.format === "Syrup" ? "syrup 12 hours once use" : med.format === "Injection" ? "injection 12 hours once use" : "Every 12 hours" },
-                                                                                    { value: "Every 30 minutes" }
-                                                                                ]
-                                                                                : med.frequency_type === "PRN"
-                                                                                    ? [
-                                                                                        { value: med.format === "Ointment" ? "ointment ext. use time" : med.format === "Ext. Use" ? "ext. use time" : "SOS" },
-                                                                                        { value: "Pain tablet when required" },
-                                                                                        { value: "Inhaler when wheezing" },
-                                                                                        { value: "When required" },
-                                                                                        { value: "As directed" }
-                                                                                    ]
-                                                                                    : med.frequency_type === "ONCE"
-                                                                                        ? [
-                                                                                            { value: "Stat" },
-                                                                                            { value: med.format === "Injection" ? "One injection now" : "One tablet stat" },
-                                                                                            { value: "Now" }
-                                                                                        ]
-                                                                                        : []
-                                                                }
-                                                                filterOption={(inputValue, option) =>
-                                                                    option.value.toUpperCase().indexOf(inputValue.toUpperCase()) !== -1
-                                                                }
-                                                            />
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            </td>
-                                            <td style={{ padding: "6px", border: "1px solid #ddd" }}>
-                                                <div style={{ display: "flex", gap: "4px", alignItems: "center" }}>
-                                                    <Input
-                                                        placeholder="5"
-                                                        className="nav-input"
-                                                        style={{ width: "45px", textAlign: "center" }}
-                                                        value={parseDuration(med.duration).value}
-                                                        onChange={(e) => {
-                                                            const val = e.target.value;
-                                                            const p = parseDuration(med.duration);
-                                                            const newDuration = serializeDuration(val, p.unit);
-                                                            updateMedicineRow(index, "duration", newDuration);
-                                                        }}
-                                                    />
+                                            <tr key={index}>
+                                                <td style={{ padding: "6px", border: "1px solid #ddd" }}>
                                                     <Select
+                                                        showSearch
+                                                        placeholder="Search medicine"
                                                         className="nav-input"
-                                                        style={{ width: "75px" }}
-                                                        value={parseDuration(med.duration).unit || "Days"}
+                                                        style={{ width: "100%", minWidth: "180px" }}
+                                                        popupMatchSelectWidth={false}
+                                                        value={med.medicine_name || undefined}
+                                                        onSearch={(value) => {
+                                                            if (value && value !== med.medicine_name) {
+                                                                searchMedicine(value);
+                                                            }
+                                                        }}
+                                                        onChange={(value, option) => {
+                                                            const performUpdate = () => {
+                                                                setMedicines(prevMedicines => {
+                                                                    const newMedicines = [...prevMedicines];
+                                                                    let guessedFormat = guessFormat(value);
+                                                                    let guessedFrequencyType = "STANDARD";
+                                                                    let defaultFreq = "1-0-0-0 (After Food)";
+
+                                                                    newMedicines[index] = {
+                                                                        ...newMedicines[index],
+                                                                        medicine_name: value,
+                                                                        medicine_code: option?.key || "",
+                                                                        format: guessedFormat,
+                                                                        frequency_type: guessedFrequencyType,
+                                                                        frequency: defaultFreq,
+                                                                        total_qty: calculateTotalQty(defaultFreq, newMedicines[index].duration, guessedFrequencyType, guessedFormat)
+                                                                    };
+                                                                    return newMedicines;
+                                                                });
+                                                            };
+
+                                                            if (option?.qty !== undefined && option.qty <= 0) {
+                                                                Swal.fire({
+                                                                    title: "Stock Alert",
+                                                                    text: "this no stock are you proceed ?",
+                                                                    icon: "warning",
+                                                                    showCancelButton: true,
+                                                                    confirmButtonColor: "#3085d6",
+                                                                    cancelButtonColor: "#d33",
+                                                                    confirmButtonText: "Yes, proceed",
+                                                                    cancelButtonText: "Cancel"
+                                                                }).then((result) => {
+                                                                    if (result.isConfirmed) {
+                                                                        performUpdate();
+                                                                    }
+                                                                });
+                                                            } else {
+                                                                performUpdate();
+                                                            }
+                                                        }}
+                                                        filterOption={false}
+                                                    >
+                                                        {medicineOptions.map((option) => (
+                                                            <Option
+                                                                key={option.medicine_code}
+                                                                value={option.name}
+                                                                qty={option.qty}
+                                                            >
+                                                                {option.name} {option.qty !== undefined ? `(Stock: ${option.qty})` : ""}
+                                                            </Option>
+                                                        ))}
+                                                    </Select>
+                                                </td>
+                                                <td style={{ padding: "6px", border: "1px solid #ddd" }}>
+                                                    <Input
+                                                        placeholder="500mg"
+                                                        className="nav-input"
+                                                        value={med.dosage}
+                                                        onChange={(e) => updateMedicineRow(index, "dosage", e.target.value)}
+                                                    />
+                                                </td>
+                                                <td style={{ padding: "6px", border: "1px solid #ddd" }}>
+                                                    <Select
+                                                        size="small"
+                                                        className="nav-input"
+                                                        style={{ width: "100%" }}
+                                                        value={med.frequency_type || "STANDARD"}
                                                         onChange={(val) => {
-                                                            const p = parseDuration(med.duration);
-                                                            const newDuration = serializeDuration(p.value, val);
-                                                            updateMedicineRow(index, "duration", newDuration);
+                                                            updateMedicineRow(index, "frequency_type", val);
+                                                            if (val === "STANDARD") {
+                                                                updateMedicineRow(index, "frequency", "1-0-0-0 (After Food)");
+                                                            } else {
+                                                                updateMedicineRow(index, "frequency", "");
+                                                            }
                                                         }}
                                                     >
-                                                        <Option value="Days">Days</Option>
-                                                        <Option value="Hours">Hours</Option>
-                                                        <Option value="Weeks">Weeks</Option>
-                                                        <Option value="Months">Months</Option>
+                                                        <Option value="STANDARD">STANDARD</Option>
+                                                        <Option value="PERIODIC">PERIODIC</Option>
+                                                        <Option value="INTERVAL">INTERVAL</Option>
+                                                        <Option value="PRN">PRN</Option>
+                                                        <Option value="ONCE">ONCE</Option>
                                                     </Select>
-                                                </div>
-                                            </td>
-                                            <td style={{ padding: "6px", border: "1px solid #ddd", textAlign: "center" }}>
-                                                <Input
-                                                    style={{ width: "45px", textAlign: "center" }}
-                                                    value={med.total_qty !== undefined ? med.total_qty : (calculateTotalQty(med.frequency, med.duration, med.frequency_type, med.format) || "")}
-                                                    onChange={(e) => {
-                                                        updateMedicineRow(index, "total_qty", e.target.value);
-                                                    }}
-                                                    type="text"
-                                                />
-                                            </td>
-                                            <td style={{ padding: "6px", border: "1px solid #ddd", textAlign: "center" }}>
-                                                <Button
-                                                    danger
-                                                    size="small"
-                                                    icon={<DeleteOutlined />}
-                                                    onClick={() => removeMedicineRow(index)}
-                                                />
-                                            </td>
-                                        </tr>
-                                    ))
+                                                </td>
+                                                <td style={{ padding: "6px", border: "1px solid #ddd" }}>
+                                                    <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                                                        {/* Conditional inputs */}
+                                                        {(med.frequency_type === "STANDARD") ? (
+                                                            <div style={{ display: "flex", gap: "4px", alignItems: "center" }}>
+                                                                <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                                                                    <span style={{ fontSize: "10px", color: "#8c8c8c" }}>M</span>
+                                                                    <Input
+                                                                        size="small"
+                                                                        className="nav-input"
+                                                                        style={{ width: "38px", textAlign: "center" }}
+                                                                        placeholder="0"
+                                                                        value={focusedInput?.index === index && focusedInput?.field === "morning" && parseFrequency(med.frequency).morning === "0" ? "" : parseFrequency(med.frequency).morning}
+                                                                        onFocus={(e) => {
+                                                                            setFocusedInput({ index, field: "morning" });
+                                                                            if (parseFrequency(med.frequency).morning !== "0") e.target.select();
+                                                                        }}
+                                                                        onBlur={() => setFocusedInput(null)}
+                                                                        onChange={(e) => {
+                                                                            const val = e.target.value;
+                                                                            const p = parseFrequency(med.frequency);
+                                                                            const newFreq = serializeFrequency(val, p.afternoon, p.evening, p.night, p.food);
+                                                                            updateMedicineRow(index, "frequency", newFreq);
+                                                                        }}
+                                                                    />
+                                                                </div>
+                                                                <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                                                                    <span style={{ fontSize: "10px", color: "#8c8c8c" }}>A</span>
+                                                                    <Input
+                                                                        size="small"
+                                                                        className="nav-input"
+                                                                        style={{ width: "38px", textAlign: "center" }}
+                                                                        placeholder="0"
+                                                                        value={focusedInput?.index === index && focusedInput?.field === "afternoon" && parseFrequency(med.frequency).afternoon === "0" ? "" : parseFrequency(med.frequency).afternoon}
+                                                                        onFocus={(e) => {
+                                                                            setFocusedInput({ index, field: "afternoon" });
+                                                                            if (parseFrequency(med.frequency).afternoon !== "0") e.target.select();
+                                                                        }}
+                                                                        onBlur={() => setFocusedInput(null)}
+                                                                        onChange={(e) => {
+                                                                            const val = e.target.value;
+                                                                            const p = parseFrequency(med.frequency);
+                                                                            const newFreq = serializeFrequency(p.morning, val, p.evening, p.night, p.food);
+                                                                            updateMedicineRow(index, "frequency", newFreq);
+                                                                        }}
+                                                                    />
+                                                                </div>
+                                                                <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                                                                    <span style={{ fontSize: "10px", color: "#8c8c8c" }}>E</span>
+                                                                    <Input
+                                                                        size="small"
+                                                                        className="nav-input"
+                                                                        style={{ width: "38px", textAlign: "center" }}
+                                                                        placeholder="0"
+                                                                        value={focusedInput?.index === index && focusedInput?.field === "evening" && parseFrequency(med.frequency).evening === "0" ? "" : parseFrequency(med.frequency).evening}
+                                                                        onFocus={(e) => {
+                                                                            setFocusedInput({ index, field: "evening" });
+                                                                            if (parseFrequency(med.frequency).evening !== "0") e.target.select();
+                                                                        }}
+                                                                        onBlur={() => setFocusedInput(null)}
+                                                                        onChange={(e) => {
+                                                                            const val = e.target.value;
+                                                                            const p = parseFrequency(med.frequency);
+                                                                            const newFreq = serializeFrequency(p.morning, p.afternoon, val, p.night, p.food);
+                                                                            updateMedicineRow(index, "frequency", newFreq);
+                                                                        }}
+                                                                    />
+                                                                </div>
+                                                                <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                                                                    <span style={{ fontSize: "10px", color: "#8c8c8c" }}>N</span>
+                                                                    <Input
+                                                                        size="small"
+                                                                        className="nav-input"
+                                                                        style={{ width: "38px", textAlign: "center" }}
+                                                                        placeholder="0"
+                                                                        value={focusedInput?.index === index && focusedInput?.field === "night" && parseFrequency(med.frequency).night === "0" ? "" : parseFrequency(med.frequency).night}
+                                                                        onFocus={(e) => {
+                                                                            setFocusedInput({ index, field: "night" });
+                                                                            if (parseFrequency(med.frequency).night !== "0") e.target.select();
+                                                                        }}
+                                                                        onBlur={() => setFocusedInput(null)}
+                                                                        onChange={(e) => {
+                                                                            const val = e.target.value;
+                                                                            const p = parseFrequency(med.frequency);
+                                                                            const newFreq = serializeFrequency(p.morning, p.afternoon, p.evening, val, p.food);
+                                                                            updateMedicineRow(index, "frequency", newFreq);
+                                                                        }}
+                                                                    />
+                                                                </div>
+                                                                <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                                                                    <span style={{ fontSize: "10px", color: "#8c8c8c" }}>Food</span>
+                                                                    <Select
+                                                                        size="small"
+                                                                        className="nav-input"
+                                                                        style={{ width: "85px" }}
+                                                                        value={med.frequency ? parseFrequency(med.frequency).food : "After Food"}
+                                                                        onChange={(val) => {
+                                                                            const p = parseFrequency(med.frequency);
+                                                                            const newFreq = serializeFrequency(p.morning, p.afternoon, p.evening, p.night, val === "N/A" ? "" : val);
+                                                                            updateMedicineRow(index, "frequency", newFreq);
+                                                                        }}
+                                                                    >
+                                                                        <Option value="N/A">N/A</Option>
+                                                                        <Option value="Before Food">Before</Option>
+                                                                        <Option value="After Food">After</Option>
+                                                                    </Select>
+                                                                </div>
+                                                            </div>
+                                                        ) : (
+                                                            <div style={{ display: "flex", gap: "4px", alignItems: "center", width: "100%" }}>
+                                                                <AutoComplete
+                                                                    size="small"
+                                                                    style={{ flex: 1, minWidth: "150px" }}
+                                                                    placeholder="Enter use time frequency..."
+                                                                    value={med.frequency || ""}
+                                                                    onChange={(val) => {
+                                                                        updateMedicineRow(index, "frequency", val);
+                                                                    }}
+                                                                    options={
+                                                                        med.frequency_type === "STANDARD"
+                                                                            ? [
+                                                                                { value: "Morning" },
+                                                                                { value: "Night" },
+                                                                                { value: "Morning + Night" },
+                                                                                { value: "Morning + Noon + Night" },
+                                                                                { value: "1-0-1" },
+                                                                                { value: "1-1-1" }
+                                                                            ]
+                                                                            : med.frequency_type === "PERIODIC"
+                                                                                ? [
+                                                                                    { value: "Daily" },
+                                                                                    { value: "Weekly" },
+                                                                                    { value: "Monthly" },
+                                                                                    { value: "Every Monday" },
+                                                                                    { value: "Every 2 weeks" },
+                                                                                    { value: "Every alternate day" }
+                                                                                ]
+                                                                                : med.frequency_type === "INTERVAL"
+                                                                                    ? [
+                                                                                        { value: med.format === "Syrup" ? "syrup 4 hours once use" : med.format === "Injection" ? "injection 4 hours once use" : "Every 4 hours" },
+                                                                                        { value: med.format === "Syrup" ? "syrup 6 hours once use" : med.format === "Injection" ? "injection 6 hours once use" : "Every 6 hours" },
+                                                                                        { value: med.format === "Syrup" ? "syrup 8 hours once use" : med.format === "Injection" ? "injection 8 hours once use" : "Every 8 hours" },
+                                                                                        { value: med.format === "Syrup" ? "syrup 12 hours once use" : med.format === "Injection" ? "injection 12 hours once use" : "Every 12 hours" },
+                                                                                        { value: "Every 30 minutes" }
+                                                                                    ]
+                                                                                    : med.frequency_type === "PRN"
+                                                                                        ? [
+                                                                                            { value: med.format === "Ointment" ? "ointment ext. use time" : med.format === "Ext. Use" ? "ext. use time" : "SOS" },
+                                                                                            { value: "Pain tablet when required" },
+                                                                                            { value: "Inhaler when wheezing" },
+                                                                                            { value: "When required" },
+                                                                                            { value: "As directed" }
+                                                                                        ]
+                                                                                        : med.frequency_type === "ONCE"
+                                                                                            ? [
+                                                                                                { value: "Stat" },
+                                                                                                { value: med.format === "Injection" ? "One injection now" : "One tablet stat" },
+                                                                                                { value: "Now" }
+                                                                                            ]
+                                                                                            : []
+                                                                    }
+                                                                    filterOption={(inputValue, option) =>
+                                                                        option.value.toUpperCase().indexOf(inputValue.toUpperCase()) !== -1
+                                                                    }
+                                                                />
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                                <td style={{ padding: "6px", border: "1px solid #ddd" }}>
+                                                    <div style={{ display: "flex", gap: "4px", alignItems: "center" }}>
+                                                        <Input
+                                                            placeholder="5"
+                                                            className="nav-input"
+                                                            style={{ width: "45px", textAlign: "center" }}
+                                                            value={parseDuration(med.duration).value}
+                                                            onChange={(e) => {
+                                                                const val = e.target.value;
+                                                                const p = parseDuration(med.duration);
+                                                                const newDuration = serializeDuration(val, p.unit);
+                                                                updateMedicineRow(index, "duration", newDuration);
+                                                            }}
+                                                        />
+                                                        <Select
+                                                            className="nav-input"
+                                                            style={{ width: "75px" }}
+                                                            value={parseDuration(med.duration).unit || "Days"}
+                                                            onChange={(val) => {
+                                                                const p = parseDuration(med.duration);
+                                                                const newDuration = serializeDuration(p.value, val);
+                                                                updateMedicineRow(index, "duration", newDuration);
+                                                            }}
+                                                        >
+                                                            <Option value="Days">Days</Option>
+                                                            <Option value="Hours">Hours</Option>
+                                                            <Option value="Weeks">Weeks</Option>
+                                                            <Option value="Months">Months</Option>
+                                                        </Select>
+                                                    </div>
+                                                </td>
+                                                <td style={{ padding: "6px", border: "1px solid #ddd", textAlign: "center" }}>
+                                                    <Input
+                                                        style={{ width: "45px", textAlign: "center" }}
+                                                        value={med.total_qty !== undefined ? med.total_qty : (calculateTotalQty(med.frequency, med.duration, med.frequency_type, med.format) || "")}
+                                                        onChange={(e) => {
+                                                            updateMedicineRow(index, "total_qty", e.target.value);
+                                                        }}
+                                                        type="text"
+                                                    />
+                                                </td>
+                                                <td style={{ padding: "6px", border: "1px solid #ddd", textAlign: "center" }}>
+                                                    <Button
+                                                        danger
+                                                        size="small"
+                                                        icon={<DeleteOutlined />}
+                                                        onClick={() => removeMedicineRow(index)}
+                                                    />
+                                                </td>
+                                            </tr>
+                                        ))
                                     )}
                                 </tbody>
                             </table>
@@ -3196,27 +3649,6 @@ const DoctorPrescriptionEntry = () => {
                                     test_code: opt.value,
                                     test_name: opt.children
                                 })) : [];
-
-                                const previousCodes = selectedLabTests.map(t => typeof t === 'string' ? t : (t.test_code || t.id));
-                                const newlyAdded = formattedTests.filter(t => !previousCodes.includes(t.test_code));
-
-                                const currentCodes = formattedTests.map(t => t.test_code);
-                                const removedTests = selectedLabTests.filter(t => {
-                                    const code = typeof t === 'string' ? t : (t.test_code || t.id);
-                                    return !currentCodes.includes(code);
-                                });
-
-                                removedTests.forEach(t => {
-                                    const name = typeof t === 'string' ? t : (t.test_name || t.name);
-                                    removeTagFromNotes(name, "@");
-                                });
-
-                                if (newlyAdded.length > 0) {
-                                    const currentNotes = form.getFieldValue("casuality_notes") || "";
-                                    const addedText = newlyAdded.map(t => `@${t.test_name}`).join("\n");
-                                    const updatedNotes = currentNotes ? `${currentNotes.trim()}\n${addedText}` : addedText;
-                                    form.setFieldsValue({ casuality_notes: updatedNotes });
-                                }
 
                                 setSelectedLabTests(formattedTests);
                             }}
@@ -3295,6 +3727,135 @@ const DoctorPrescriptionEntry = () => {
                             <Form.Item name="referral" style={{ display: "none" }}>
                                 <Input />
                             </Form.Item>
+                        )}
+                    </SectionCard>
+                </div>
+            )
+        },
+        {
+            key: "5",
+            label: "5. External Reports",
+            forceRender: true,
+            children: (
+                <div style={{ padding: "12px 0" }}>
+                    <SectionCard title="Upload External Reports" color={COLORS.clinical} icon="📁">
+                        <Row gutter={[16, 16]} style={{ marginBottom: "20px" }}>
+                            <Col xs={24} sm={16} md={18}>
+                                <Form.Item label="File Remarks / Description">
+                                    <Input
+                                        placeholder="Enter remarks or description for this document (e.g. Lab report, X-Ray copy, etc.)"
+                                        value={uploadRemarks}
+                                        onChange={(e) => setUploadRemarks(e.target.value)}
+                                    />
+                                </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={8} md={6} style={{ display: "flex", alignItems: "flex-end", paddingBottom: "24px" }}>
+                                <input
+                                    type="file"
+                                    accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+                                    onChange={handleReportUpload}
+                                    style={{ display: "none" }}
+                                    id="external-report-upload-input"
+                                />
+                                <label htmlFor="external-report-upload-input" style={{ width: "100%", marginBottom: 0 }}>
+                                    <Button
+                                        type="primary"
+                                        icon={<UploadOutlined />}
+                                        onClick={() => document.getElementById("external-report-upload-input").click()}
+                                        style={{ background: "#1890ff", borderColor: "#1890ff", width: "100%" }}
+                                        loading={loading}
+                                    >
+                                        Choose & Upload File
+                                    </Button>
+                                </label>
+                            </Col>
+                        </Row>
+                        <div style={{ marginBottom: "20px" }}>
+                            <span style={{ color: "#8c8c8c", fontSize: "12px" }}>
+                                * Supports PDF, Images, Word (Max 20MB). Make sure to type remarks first if you want them saved.
+                            </span>
+                        </div>
+
+                        {externalReports.length === 0 ? (
+                            <div style={{ textAlign: "center", padding: "30px", color: "#8c8c8c", border: "1px dashed #d9d9d9", borderRadius: "8px" }}>
+                                No external reports uploaded for this visit yet.
+                            </div>
+                        ) : (
+                            <div style={{ overflowX: "auto" }}>
+                                <table className="table table-bordered" style={{ width: "100%", borderCollapse: "collapse" }}>
+                                    <thead>
+                                        <tr style={{ background: "#f5f5f5" }}>
+                                            <th style={{ padding: "8px", border: "1px solid #ddd" }}>Report Name</th>
+                                            <th style={{ padding: "8px", border: "1px solid #ddd" }}>Remarks</th>
+                                            <th style={{ padding: "8px", border: "1px solid #ddd", width: "25%" }}>Uploaded At</th>
+                                            <th style={{ padding: "8px", border: "1px solid #ddd", width: "20%", textAlign: "center" }}>Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {externalReports.map((report, idx) => (
+                                            <tr key={idx}>
+                                                <td style={{ padding: "8px", border: "1px solid #ddd" }}>
+                                                    <a
+                                                        href={`${NODE_BASE_URL}${report.url}`}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        style={{ color: "#1890ff", textDecoration: "none", fontWeight: "500" }}
+                                                    >
+                                                        📄 {report.name}
+                                                    </a>
+                                                </td>
+                                                <td style={{ padding: "8px", border: "1px solid #ddd", color: "#262626" }}>
+                                                    {report.remarks || "-"}
+                                                </td>
+                                                <td style={{ padding: "8px", border: "1px solid #ddd", color: "#595959" }}>
+                                                    {report.uploadedAt}
+                                                </td>
+                                                <td style={{ padding: "8px", border: "1px solid #ddd", textAlign: "center" }}>
+                                                    <Button
+                                                        type="link"
+                                                        danger
+                                                        icon={<DeleteOutlined />}
+                                                        onClick={() => {
+                                                            Swal.fire({
+                                                                title: "Delete Report",
+                                                                text: "Are you sure you want to delete this report?",
+                                                                icon: "warning",
+                                                                showCancelButton: true,
+                                                                confirmButtonColor: "#d33",
+                                                                cancelButtonColor: "#3085d6",
+                                                                confirmButtonText: "Yes, Delete",
+                                                                cancelButtonText: "No"
+                                                            }).then(async (result) => {
+                                                                if (result.isConfirmed) {
+                                                                    const reportToDelete = report;
+                                                                    if (reportToDelete.id) {
+                                                                        try {
+                                                                            setLoading(true);
+                                                                            await axios.delete(`${NODE_BASE_URL}/doctor/delete_report/${reportToDelete.id}`);
+                                                                            setExternalReports(prev => prev.filter((_, i) => i !== idx));
+                                                                            message.success("Report deleted successfully!");
+                                                                        } catch (err) {
+                                                                            console.error(err);
+                                                                            message.error("Failed to delete report from database");
+                                                                        } finally {
+                                                                            setLoading(false);
+                                                                        }
+                                                                    } else {
+                                                                        setExternalReports(prev => prev.filter((_, i) => i !== idx));
+                                                                        message.success("Report reference removed.");
+                                                                    }
+                                                                }
+                                                            });
+                                                        }}
+                                                    >
+                                                        Remove
+                                                    </Button>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
                         )}
                     </SectionCard>
                 </div>
@@ -3399,7 +3960,117 @@ const DoctorPrescriptionEntry = () => {
                     font-size: 11px;
                     font-weight: 600;
                 }
+                .top-right-notifications {
+                    position: fixed;
+                    top: 20px;
+                    right: 20px;
+                    z-index: 9999;
+                    display: flex;
+                    flex-direction: column;
+                    gap: 10px;
+                    max-width: 350px;
+                    pointer-events: none;
+                }
+                .small-notification-card {
+                    pointer-events: auto;
+                    background: #ffffff;
+                    border-radius: 8px;
+                    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+                    padding: 12px 16px;
+                    border-left: 5px solid #1890ff;
+                    display: flex;
+                    flex-direction: column;
+                    position: relative;
+                    animation: slideIn 0.3s ease-out;
+                }
+                .small-notification-card.warning {
+                    border-left-color: #faad14;
+                }
+                .small-notification-card .close-btn {
+                    position: absolute;
+                    top: 8px;
+                    right: 8px;
+                    border: none;
+                    background: transparent;
+                    cursor: pointer;
+                    font-size: 14px;
+                    color: #999;
+                    line-height: 1;
+                }
+                .small-notification-card .close-btn:hover {
+                    color: #333;
+                }
+                @keyframes slideIn {
+                    from {
+                        transform: translateX(100%);
+                        opacity: 0;
+                    }
+                    to {
+                        transform: translateX(0);
+                        opacity: 1;
+                    }
+                }
             `}</style>
+
+            {/* Custom Top-Right Notifications Portal */}
+            <div className="top-right-notifications">
+                {/* Persistent notifications */}
+                {notifications
+                    .filter(n => !dismissedNotifications.includes(n.id))
+                    .map(notif => (
+                        <div key={notif.id} className="small-notification-card">
+                            <button
+                                className="close-btn"
+                                onClick={() => {
+                                    setDismissedNotifications([...dismissedNotifications, notif.id]);
+                                    message.success("Notification dismissed from view.");
+                                }}
+                            >
+                                ✕
+                            </button>
+                            <div style={{ fontWeight: "bold", fontSize: "14px", color: "#1890ff", marginBottom: "4px" }}>
+                                🔔 Alert Notification
+                            </div>
+                            <p style={{ margin: 0, fontSize: "13px", color: "#333", whiteSpace: "pre-line", paddingRight: "15px" }}>
+                                {notif.message}
+                            </p>
+                            <small style={{ color: "#8c8c8c", marginTop: "6px", fontSize: "11px" }}>
+                                Posted by {notif.doctor_name || "Doctor"} on {moment(notif.created_at).format("DD-MM-YYYY hh:mm A")}
+                            </small>
+                        </div>
+                    ))}
+
+                {/* Abnormal vitals alert */}
+                {vitalsList.length > 0 && (() => {
+                    const latestVital = vitalsList[0];
+                    const warnings = getAbnormalVitalsWarnings(latestVital);
+                    if (warnings.length > 0 && !vitalsAlertDismissed) {
+                        return (
+                            <div className="small-notification-card warning">
+                                <button
+                                    className="close-btn"
+                                    onClick={() => {
+                                        setVitalsAlertDismissed(true);
+                                        message.success("Vitals warning dismissed.");
+                                    }}
+                                >
+                                    ✕
+                                </button>
+                                <div style={{ fontWeight: "bold", fontSize: "14px", color: "#faad14", marginBottom: "4px" }}>
+                                    ⚠️ Abnormal Vitals
+                                </div>
+                                <ul style={{ margin: 0, paddingLeft: "15px", fontSize: "12px", color: "#d4380d" }}>
+                                    {warnings.map((w, i) => <li key={i}>{w}</li>)}
+                                </ul>
+                                <small style={{ color: "#8c8c8c", marginTop: "6px", fontSize: "11px" }}>
+                                    Logged at {moment(latestVital.created_at).format("DD-MM-YYYY hh:mm A")}
+                                </small>
+                            </div>
+                        );
+                    }
+                    return null;
+                })()}
+            </div>
 
             <h3 style={{ textAlign: "center", marginBottom: "15px", color: "#1f1f1fff" }}>
                 PRESCRIPTION & PATIENT ENTRY
@@ -3408,26 +4079,35 @@ const DoctorPrescriptionEntry = () => {
             {/* Patient Information Card */}
             <Card
                 title={<h4 style={{ color: "#b01c01ff", margin: 0 }}>Patient Information</h4>}
+                extra={
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                        <Button type="primary" onClick={handleLastLabReportClick}>
+                            Lab Test Report
+                        </Button>
+                        <Button type="primary" onClick={handleLastMedicineBillClick}>
+                            Medicines Bills List
+                        </Button>
+                        <Button type="primary" onClick={fetchXrayList}>
+                            Xray Report
+                        </Button>
+                        <Button icon={<ReloadOutlined />} onClick={handleRefreshForm} title="Shortcut: Alt + C">
+                            Clear Form (Alt+C)
+                        </Button>
+                        <Button type="primary" icon={<HistoryOutlined />} onClick={() => { fetchPreviousHistory(); fetchMedicinesBills(); labBillList(); }} title="Shortcut: Alt + H">
+                            Previous History (Alt+H)
+                        </Button>
+                        <Button
+                            type="primary"
+                            style={{ background: "#52c41a", borderColor: "#52c41a" }}
+                            icon={<FolderOpenOutlined />}
+                            onClick={() => setUploadedFilesModalOpen(true)}
+                        >
+                            Uploaded Files ({externalReports.length})
+                        </Button>
+                    </div>
+                }
                 style={{ marginBottom: "15px" }}
             >
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "16px" }}>
-                    <Button type="primary" onClick={handleLastLabReportClick}>
-                        Lab Test Report
-                    </Button>
-                    <Button type="primary" onClick={handleLastMedicineBillClick}>
-                        Medicines Bills List
-                    </Button>
-                    <Button type="primary" onClick={fetchXrayList}>
-                        Xray Report
-                    </Button>
-                    <Button icon={<ReloadOutlined />} onClick={handleRefreshForm} title="Shortcut: Alt + C">
-                        Clear Form (Alt+C)
-                    </Button>
-                    <Button type="primary" icon={<HistoryOutlined />} onClick={() => { fetchPreviousHistory(); fetchMedicinesBills(); labBillList(); }} title="Shortcut: Alt + H">
-                        Previous History (Alt+H)
-                    </Button>
-                </div>
-                <hr style={{ margin: "16px 0", borderColor: "#f0f0f0" }} />
                 <Row gutter={[16, 16]}>
                     <Col xs={24} sm={12} md={6}>
                         <strong>Patient ID:</strong> {patientInfo?.patient_id}
@@ -3604,7 +4284,7 @@ const DoctorPrescriptionEntry = () => {
 
                         <div style={{ marginBottom: '15px' }}>
                             <strong>Clinical Findings (Vitals):</strong><br />
-                            BP: {selectedRecord.bp_systolic ? `${selectedRecord.bp_systolic}/${selectedRecord.bp_diastolic}` : selectedRecord.bp || "N/A"} mmHg | Pulse: {selectedRecord.pulse || "N/A"} bpm | SpO2: {selectedRecord.spo2 ? `${selectedRecord.spo2}%` : "N/A"} | Temp: {selectedRecord.temperature || "N/A"} | Weight: {selectedRecord.weight || "N/A"} kg | Height: {selectedRecord.height ? `${selectedRecord.height} cm` : "N/A"} | BMI: {selectedRecord.bmi || "N/A"}
+                            BP: {selectedRecord.bp_systolic ? `${selectedRecord.bp_systolic}/${selectedRecord.bp_diastolic}` : selectedRecord.bp || "N/A"} mmHg | Pulse: {selectedRecord.pulse || "N/A"} bpm | SpO2: {selectedRecord.spo2 ? `${selectedRecord.spo2}%` : "N/A"} | Temp: {selectedRecord.temperature || "N/A"} | Weight: {selectedRecord.weight || "N/A"} kg | Height: {selectedRecord.height ? `${selectedRecord.height} cm` : "N/A"} | BMI: {selectedRecord.bmi || "N/A"} | GRBS: {selectedRecord.grbs || "N/A"} mg/dl
                         </div>
 
                         {/* Allergies & Medical History */}
@@ -3707,13 +4387,13 @@ const DoctorPrescriptionEntry = () => {
                                 <p style={{ whiteSpace: 'pre-line', marginBottom: 0, paddingLeft: '15px' }}>{selectedRecord.casuality_notes}</p>
                             </div>
                         )}
-                             {(() => {
+                        {(() => {
                             let notesMeds = [];
                             try {
-                                notesMeds = typeof selectedRecord.new_medicines === 'string' 
-                                    ? JSON.parse(selectedRecord.new_medicines || '[]') 
+                                notesMeds = typeof selectedRecord.new_medicines === 'string'
+                                    ? JSON.parse(selectedRecord.new_medicines || '[]')
                                     : (selectedRecord.new_medicines || []);
-                            } catch (e) {}
+                            } catch (e) { }
 
                             const mappedNotesMeds = notesMeds.map(m => ({
                                 medicine_code: m.medicine_code,
@@ -3745,16 +4425,16 @@ const DoctorPrescriptionEntry = () => {
                                                 </tr>
                                             </thead>
                                             <tbody>
-                                                 {allMeds.map((med, index) => (
-                                                     <tr key={index}>
-                                                         <td>{index + 1}</td>
-                                                         <td>{med.medicine_name}</td>
-                                                         <td>{med.dosage}</td>
-                                                         <td>{med.frequency}</td>
-                                                         <td>{med.duration}</td>
-                                                         <td>{med.total_qty || calculateTotalQty(med.frequency, med.duration, med.frequency_type, med.format) || "-"}</td>
-                                                     </tr>
-                                                 ))}
+                                                {allMeds.map((med, index) => (
+                                                    <tr key={index}>
+                                                        <td>{index + 1}</td>
+                                                        <td>{med.medicine_name}</td>
+                                                        <td>{med.dosage}</td>
+                                                        <td>{med.frequency}</td>
+                                                        <td>{med.duration}</td>
+                                                        <td>{med.total_qty || calculateTotalQty(med.frequency, med.duration, med.frequency_type, med.format) || "-"}</td>
+                                                    </tr>
+                                                ))}
                                             </tbody>
                                         </table>
                                     ) : "N/A"}
@@ -3774,10 +4454,10 @@ const DoctorPrescriptionEntry = () => {
                         {(() => {
                             let notesDiag = [];
                             try {
-                                notesDiag = typeof selectedRecord.lab_investigations === 'string' 
-                                    ? JSON.parse(selectedRecord.lab_investigations || '[]') 
+                                notesDiag = typeof selectedRecord.lab_investigations === 'string'
+                                    ? JSON.parse(selectedRecord.lab_investigations || '[]')
                                     : (selectedRecord.lab_investigations || []);
-                            } catch (e) {}
+                            } catch (e) { }
 
                             const mappedNotesDiag = notesDiag.map(t => ({
                                 test_code: t.id,
@@ -3803,6 +4483,26 @@ const DoctorPrescriptionEntry = () => {
                             }
                             return null;
                         })()}
+
+                        {selectedRecord.external_reports && selectedRecord.external_reports.length > 0 && (
+                            <div style={{ marginBottom: '15px' }}>
+                                <strong>Uploaded External Reports:</strong><br />
+                                <ul style={{ paddingLeft: '20px', marginBottom: 0 }}>
+                                    {selectedRecord.external_reports.map((report, i) => (
+                                        <li key={i}>
+                                            <a
+                                                href={`${NODE_BASE_URL}${report.url}`}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                style={{ color: "#1890ff", textDecoration: "none" }}
+                                            >
+                                                📄 {report.name} ({report.uploadedAt || "N/A"})
+                                            </a>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
 
                         <div style={{ marginBottom: '30px' }}>
                             <strong>Advice:</strong><br />
@@ -3997,6 +4697,155 @@ const DoctorPrescriptionEntry = () => {
                         }}
                     />
                 </AntTable>
+            </Modal>
+
+            {/* Uploaded Files Modal */}
+            <Modal
+                title="Uploaded Files & Documents"
+                open={uploadedFilesModalOpen}
+                onCancel={() => setUploadedFilesModalOpen(false)}
+                footer={null}
+                width={800}
+            >
+                <div style={{ marginBottom: "20px" }}>
+                    <Row gutter={[16, 16]}>
+                        <Col xs={24} sm={16} md={18}>
+                            <Form.Item label="File Remarks / Description" style={{ marginBottom: 0 }}>
+                                <Input
+                                    placeholder="Enter remarks or description for this document"
+                                    value={uploadRemarks}
+                                    onChange={(e) => setUploadRemarks(e.target.value)}
+                                />
+                            </Form.Item>
+                        </Col>
+                        <Col xs={24} sm={8} md={6} style={{ display: "flex", alignItems: "flex-end" }}>
+                            <input
+                                type="file"
+                                accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+                                onChange={handleReportUpload}
+                                style={{ display: "none" }}
+                                id="modal-external-report-upload-input"
+                            />
+                            <label htmlFor="modal-external-report-upload-input" style={{ width: "100%", marginBottom: 0 }}>
+                                <Button
+                                    type="primary"
+                                    icon={<UploadOutlined />}
+                                    onClick={() => document.getElementById("modal-external-report-upload-input").click()}
+                                    style={{ background: "#1890ff", borderColor: "#1890ff", width: "100%" }}
+                                    loading={loading}
+                                >
+                                    Upload New Report
+                                </Button>
+                            </label>
+                        </Col>
+                    </Row>
+                    <span style={{ display: "block", marginTop: "8px", color: "#8c8c8c", fontSize: "12px" }}>
+                        * Supports PDF, Images, Word (Max 20MB). Make sure to type remarks first if you want them saved.
+                    </span>
+                </div>
+
+                {externalReports.length === 0 ? (
+                    <div style={{ textAlign: "center", padding: "30px", color: "#8c8c8c", border: "1px dashed #d9d9d9", borderRadius: "8px" }}>
+                        No files uploaded for this patient yet.
+                    </div>
+                ) : (
+                    <AntTable
+                        dataSource={externalReports}
+                        rowKey={(record, idx) => record.id || idx}
+                        pagination={false}
+                    >
+                        <AntTable.Column
+                            title="Preview"
+                            width={100}
+                            render={(_, record) => {
+                                const isImage = /\.(jpg|jpeg|png|gif|webp)$/i.test(record.url);
+                                if (isImage) {
+                                    return (
+                                        <img
+                                            src={`${NODE_BASE_URL}${record.url}`}
+                                            alt="Preview"
+                                            style={{ width: "55px", height: "55px", objectFit: "cover", borderRadius: "4px", border: "1px solid #d9d9d9", cursor: "pointer" }}
+                                            onClick={() => window.open(`${NODE_BASE_URL}${record.url}`, "_blank")}
+                                        />
+                                    );
+                                }
+                                return (
+                                    <div
+                                        style={{ fontSize: "24px", cursor: "pointer", display: "flex", justifyContent: "center" }}
+                                        onClick={() => window.open(`${NODE_BASE_URL}${record.url}`, "_blank")}
+                                    >
+                                        📄
+                                    </div>
+                                );
+                            }}
+                        />
+                        <AntTable.Column
+                            title="File Name"
+                            render={(_, record) => (
+                                <a
+                                    href={`${NODE_BASE_URL}${record.url}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    style={{ color: "#1890ff", textDecoration: "none", fontWeight: "500" }}
+                                >
+                                    {record.name}
+                                </a>
+                            )}
+                        />
+                        <AntTable.Column
+                            title="Remarks"
+                            dataIndex="remarks"
+                            render={(text) => text || "-"}
+                        />
+                        <AntTable.Column title="Uploaded At" dataIndex="uploadedAt" />
+                        <AntTable.Column
+                            title="Action"
+                            align="center"
+                            width={120}
+                            render={(_, record, idx) => (
+                                <Button
+                                    type="link"
+                                    danger
+                                    icon={<DeleteOutlined />}
+                                    onClick={() => {
+                                        Swal.fire({
+                                            title: "Delete Report",
+                                            text: "Are you sure you want to delete this report?",
+                                            icon: "warning",
+                                            showCancelButton: true,
+                                            confirmButtonColor: "#d33",
+                                            cancelButtonColor: "#3085d6",
+                                            confirmButtonText: "Yes, Delete",
+                                            cancelButtonText: "No"
+                                        }).then(async (result) => {
+                                            if (result.isConfirmed) {
+                                                const reportToDelete = record;
+                                                if (reportToDelete.id) {
+                                                    try {
+                                                        setLoading(true);
+                                                        await axios.delete(`${NODE_BASE_URL}/doctor/delete_report/${reportToDelete.id}`);
+                                                        setExternalReports(prev => prev.filter((_, i) => i !== idx));
+                                                        message.success("Report deleted successfully!");
+                                                    } catch (err) {
+                                                        console.error(err);
+                                                        message.error("Failed to delete report from database");
+                                                    } finally {
+                                                        setLoading(false);
+                                                    }
+                                                } else {
+                                                    setExternalReports(prev => prev.filter((_, i) => i !== idx));
+                                                    message.success("Report reference removed.");
+                                                }
+                                            }
+                                        });
+                                    }}
+                                >
+                                    Remove
+                                </Button>
+                            )}
+                        />
+                    </AntTable>
+                )}
             </Modal>
         </div>
     );

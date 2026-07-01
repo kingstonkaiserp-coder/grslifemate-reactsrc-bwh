@@ -43,7 +43,9 @@ import BillingAppointmentReg from './component/registration/appointment_display_
 // Doctor Module   //   ---- 20-04-2026
 import DoctorPatientList from './component/doctor/doctor_patient_list';
 import PatientList from './component/doctor/patient_list';
+import PatientListVital from './component/doctor/patient_list_vital';
 import DoctorPrescriptionEntry from './component/doctor/doctor_prescription_entry';
+import VisitVitalsEntry from './component/doctor/visit_vitals_entry';
 import DoctorVisitReport from './component/doctor/doctor_visit_report';
 import DoctorPatientAttendanceReport from './component/doctor/doctor_patient_attendance_report';
 
@@ -65,12 +67,12 @@ import BillingAppointmentNew from './component/billing/appointment_display_new';
 //export const BASE_URL = 'http://192.168.1.101:85/api';
 //export const  BASE_URL  = '192.168.1.100:8080/smh/public/api';
 
-export const BASE_URL = 'http://localhost:8000/api';
-export const NODE_BASE_URL = 'http://localhost:5000/api';
+// export const BASE_URL = 'http://localhost:8000/api';
+// export const NODE_BASE_URL = 'http://localhost:5000/api';
 export const PUBLIC_URL = '/grslifemate/public';
 
-// export const NODE_BASE_URL = 'https://apps.grssuite.com/nodeapp/api';
-// export const BASE_URL = 'https://apps.grssuite.com/grslifemate/public/api';
+export const NODE_BASE_URL = 'https://apps.grssuite.com/nodeapp/api';
+export const BASE_URL = 'https://apps.grssuite.com/grslifemate/public/api';
 
 const AUTO_LOGOUT_TIME = 20 * 60 * 1000;
 
@@ -115,7 +117,9 @@ function App() {
         {/* Doctor Module   //   ---- 20-04-2026  */}
         <Route path="/Doctor/patient_list" element={<DoctorPatientList />} />
         <Route path="/Doctor/patient_details" element={<PatientList />} />
+        <Route path="/Doctor/patient_details_vital" element={<PatientListVital />} />
         <Route path="/Doctor/prescription_entry/:patient_id/:visit_id" element={<DoctorPrescriptionEntry />} />
+        <Route path="/Doctor/visit_vitals_entry/:patient_id/:visit_id" element={<VisitVitalsEntry />} />
         <Route path="/Doctor/visit_report" element={<DoctorVisitReport />} />
         <Route path="/Doctor/attendance_report" element={<DoctorPatientAttendanceReport />} />
 
