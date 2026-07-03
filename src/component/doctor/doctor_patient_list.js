@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Input, Button, Modal, message, Row, Col, Spin, Tag, Checkbox } from "antd";
+import { Input, Button, Modal, message, Row, Col, Spin, Tag, Checkbox, Radio } from "antd";
 import Table from "react-bootstrap/Table";
 import axios from "axios";
 import moment from "moment";
@@ -95,13 +95,31 @@ const DoctorPatientList = () => {
         setCurrentPage(1);
     }, [patients, searchText]);
 
+    const [ipOpFilter, setIpOpFilter] = useState("ALL");
+
+    const getFilteredRecords = () => {
+        let list = filteredPatients;
+        if (ipOpFilter === "OP") {
+            list = list.filter(p => p.visit_id && p.visit_id.toUpperCase().startsWith("OP"));
+        } else if (ipOpFilter === "IP") {
+            list = list.filter(p => p.visit_id && p.visit_id.toUpperCase().startsWith("IP"));
+        }
+        return list;
+    };
+
+    const activeRecordsList = getFilteredRecords();
     const indexOfLastRecord = currentPage * pageSize;
     const indexOfFirstRecord = indexOfLastRecord - pageSize;
-    const currentRecords = filteredPatients.slice(
+    const currentRecords = activeRecordsList.slice(
         indexOfFirstRecord,
         indexOfLastRecord
     );
-    const totalPages = Math.ceil(filteredPatients.length / pageSize);
+    const totalPages = Math.ceil(activeRecordsList.length / pageSize) || 1;
+
+    const handleIpOpFilterChange = (e) => {
+        setIpOpFilter(e.target.value);
+        setCurrentPage(1);
+    };
 
     const handleOpenPrescription = (patientId, visitId) => {
         navigate(`/Doctor/prescription_entry/${patientId}/${visitId}`);
@@ -139,8 +157,8 @@ const DoctorPatientList = () => {
                 {showAllPatients ? "ALL PATIENTS" : `MY PATIENTS - ${doctorName}`}
             </h3>
 
-            <Row gutter={[16, 16]} style={{ marginBottom: "20px" }}>
-                <Col xs={16} sm={18} md={10} lg={8} xl={8}>
+            <Row gutter={[16, 16]} style={{ marginBottom: "20px", alignItems: "center" }}>
+                <Col xs={24} sm={24} md={8} lg={8}>
                     <Input.Group compact>
                         <Input
                             style={{ width: "70%" }}
@@ -155,18 +173,32 @@ const DoctorPatientList = () => {
                     </Input.Group>
                 </Col>
 
-                <Col xs={8} sm={6} md={14} lg={16} xl={16} style={{ textAlign: "right", display: "flex", justifyContent: "flex-end", alignItems: "center", gap: "15px" }}>
+                <Col xs={24} sm={24} md={8} lg={8} style={{ textAlign: "center" }}>
+                    <Radio.Group 
+                        value={ipOpFilter} 
+                        onChange={handleIpOpFilterChange} 
+                        optionType="button" 
+                        buttonStyle="solid"
+                    >
+                        <Radio.Button value="ALL" style={{ fontWeight: "600" }}>All Patients</Radio.Button>
+                        <Radio.Button value="OP" style={{ fontWeight: "600" }}>OP Only</Radio.Button>
+                        <Radio.Button value="IP" style={{ fontWeight: "600" }}>IP Only</Radio.Button>
+                    </Radio.Group>
+                </Col>
+
+                <Col xs={24} sm={24} md={8} lg={8} style={{ textAlign: "right", display: "flex", justifyContent: "flex-end", alignItems: "center", gap: "15px" }}>
                     <Checkbox
                         checked={showAllPatients}
                         onChange={handleCheckboxChange}
                         style={{ fontWeight: "bold" }}
                     >
-                        Show All Patients
+                        Show All
                     </Checkbox>
                     <Button
                         type="primary"
                         onClick={() => {
                             setSearchText("");
+                            setIpOpFilter("ALL");
                             fetchAssignedPatients();
                         }}
                     >

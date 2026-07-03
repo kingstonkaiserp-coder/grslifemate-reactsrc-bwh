@@ -432,6 +432,7 @@ const DoctorPrescriptionEntry = () => {
     const [notifications, setNotifications] = useState([]);
     const [dismissedNotifications, setDismissedNotifications] = useState([]);
     const [vitalsAlertDismissed, setVitalsAlertDismissed] = useState(false);
+    const [dismissedAllergies, setDismissedAllergies] = useState([]);
 
     const doctorId = localStorage.getItem("emp_id");
     const doctorName = localStorage.getItem("name");
@@ -474,6 +475,7 @@ const DoctorPrescriptionEntry = () => {
     const pulseVal = Form.useWatch("pulse", form);
     const spo2Val = Form.useWatch("spo2", form);
     const tempVal = Form.useWatch("temperature", form);
+    const grbsVal = Form.useWatch("grbs", form);
 
     const getBPSysStatus = () => {
         const val = parseFloat(bpSystolicVal);
@@ -544,6 +546,22 @@ const DoctorPrescriptionEntry = () => {
     const getTempStyle = () => {
         const status = getTempStatus();
         if (status === "error") return { backgroundColor: "#fff1f0" };
+        return {};
+    };
+
+    const getGrbsStatus = () => {
+        const val = parseFloat(grbsVal);
+        if (!isNaN(val)) {
+            if (val < 70 || val > 200) return "error";
+            if (val >= 140 && val <= 200) return "warning";
+        }
+        return undefined;
+    };
+
+    const getGrbsStyle = () => {
+        const status = getGrbsStatus();
+        if (status === "error") return { backgroundColor: "#fff1f0" };
+        if (status === "warning") return { backgroundColor: "#fffbe6" };
         return {};
     };
 
@@ -902,15 +920,15 @@ const DoctorPrescriptionEntry = () => {
             const sys = parseFloat(v.bp_systolic);
             if (!isNaN(sys)) {
                 if (sys > 140) warnings.push(`BP Systolic is High (${sys} mmHg, normal: 90-140)`);
-                if (sys < 90) warnings.push(`BP Systolic is Low (${sys} mmHg, normal: 90-140)`);
+                if (sys <= 90) warnings.push(`BP Systolic is Low (${sys} mmHg, normal: 90-140)`);
             }
         }
         // BP Diastolic
         if (v.bp_diastolic) {
             const dia = parseFloat(v.bp_diastolic);
             if (!isNaN(dia)) {
-                if (dia > 90) warnings.push(`BP Diastolic is High (${dia} mmHg, normal: 60-90)`);
-                if (dia < 60) warnings.push(`BP Diastolic is Low (${dia} mmHg, normal: 60-90)`);
+                if (dia >= 90) warnings.push(`BP Diastolic is High (${dia} mmHg, normal: 60-90)`);
+                if (dia <= 60) warnings.push(`BP Diastolic is Low (${dia} mmHg, normal: 60-90)`);
             }
         }
         // Pulse
@@ -940,8 +958,9 @@ const DoctorPrescriptionEntry = () => {
         if (v.grbs) {
             const glucose = parseFloat(v.grbs);
             if (!isNaN(glucose)) {
-                if (glucose > 180) warnings.push(`GRBS is High (${glucose} mg/dl, normal: 70-180)`);
-                if (glucose < 70) warnings.push(`GRBS is Low (${glucose} mg/dl, normal: 70-180)`);
+                if (glucose > 200) warnings.push(`GRBS is High (${glucose} mg/dl, normal: 70-140)`);
+                else if (glucose >= 140 && glucose <= 200) warnings.push(`GRBS is Prediabetic (${glucose} mg/dl, normal: 70-140)`);
+                else if (glucose < 70) warnings.push(`GRBS is Low (${glucose} mg/dl, normal: 70-140)`);
             }
         }
 
@@ -1005,6 +1024,7 @@ const DoctorPrescriptionEntry = () => {
         try {
             setLoading(true);
             setVitalsAlertDismissed(false);
+            setDismissedAllergies([]);
             const res = await axios.get(
                 `${NODE_BASE_URL}/doctor/patient_info/${patient_id}/${visit_id}`
             );
@@ -1063,18 +1083,18 @@ const DoctorPrescriptionEntry = () => {
                     height: prescription.height,
                     bmi: prescription.bmi,
                     grbs: prescription.grbs,
-                    allergy_notes: prescription.allergy_notes,
-                    pmh: prescription.pmh,
-                    surgical: prescription.surgical,
-                    family: prescription.family,
-                    immunization: prescription.immunization,
-                    menstrual: prescription.menstrual,
+                    allergy_notes: res.data.past_history ? res.data.past_history.allergy_notes : prescription.allergy_notes,
+                    pmh: res.data.past_history ? res.data.past_history.pmh : prescription.pmh,
+                    surgical: res.data.past_history ? res.data.past_history.surgical : prescription.surgical,
+                    family: res.data.past_history ? res.data.past_history.family : prescription.family,
+                    immunization: res.data.past_history ? res.data.past_history.immunization : prescription.immunization,
+                    menstrual: res.data.past_history ? res.data.past_history.menstrual : prescription.menstrual,
                     otc: prescription.otc,
-                    smoking: prescription.smoking,
-                    smoking_packs: prescription.smoking_packs,
-                    alcohol: prescription.alcohol,
-                    tobacco: prescription.tobacco,
-                    occupation: prescription.occupation,
+                    smoking: res.data.past_history ? res.data.past_history.smoking : prescription.smoking,
+                    smoking_packs: res.data.past_history ? res.data.past_history.smoking_packs : prescription.smoking_packs,
+                    alcohol: res.data.past_history ? res.data.past_history.alcohol : prescription.alcohol,
+                    tobacco: res.data.past_history ? res.data.past_history.tobacco : prescription.tobacco,
+                    occupation: res.data.past_history ? res.data.past_history.occupation : prescription.occupation,
                     general_examination: prescription.general_examination,
                     respiratory: prescription.respiratory,
                     cvs: prescription.cvs,
@@ -1102,8 +1122,12 @@ const DoctorPrescriptionEntry = () => {
                 if (prescription.lab_tests && prescription.lab_tests.length > 0) {
                     setSelectedLabTests(prescription.lab_tests);
                 }
-                if (Array.isArray(prescription.allergies)) {
+                if (res.data.past_history && Array.isArray(res.data.past_history.allergies)) {
+                    setAllergies(res.data.past_history.allergies);
+                } else if (Array.isArray(prescription.allergies)) {
                     setAllergies(prescription.allergies);
+                } else {
+                    setAllergies([]);
                 }
                 if (prescription.new_medicines) {
                     try {
@@ -1135,6 +1159,8 @@ const DoctorPrescriptionEntry = () => {
                 setExternalReports(res.data.external_reports || []);
                 const pCat = res.data.patient?.patient_category;
                 const parsedCategory = pCat ? String(pCat) : undefined;
+                
+                const pastHistory = res.data.past_history;
 
                 form.setFieldsValue({
                     visit_time: res.data.patient?.visit_date ? moment(res.data.patient.visit_date).format("HH:mm") : moment().format("HH:mm"),
@@ -1144,7 +1170,25 @@ const DoctorPrescriptionEntry = () => {
                     referring_doctor: res.data.patient?.cosulting_doctor || "",
                     referral_select: undefined,
                     referral: "",
+                    // Set history fields if pastHistory exists
+                    allergy_notes: pastHistory ? pastHistory.allergy_notes : "",
+                    pmh: pastHistory ? pastHistory.pmh : "",
+                    surgical: pastHistory ? pastHistory.surgical : "",
+                    family: pastHistory ? pastHistory.family : "",
+                    immunization: pastHistory ? pastHistory.immunization : "",
+                    menstrual: pastHistory ? pastHistory.menstrual : "",
+                    smoking: pastHistory ? pastHistory.smoking : undefined,
+                    smoking_packs: pastHistory ? pastHistory.smoking_packs : "",
+                    alcohol: pastHistory ? pastHistory.alcohol : undefined,
+                    tobacco: pastHistory ? pastHistory.tobacco : undefined,
+                    occupation: pastHistory ? pastHistory.occupation : "",
                 });
+
+                if (pastHistory && Array.isArray(pastHistory.allergies)) {
+                    setAllergies(pastHistory.allergies);
+                } else {
+                    setAllergies([]);
+                }
             }
         } catch (error) {
             message.error("Failed to load patient information");
@@ -1206,6 +1250,86 @@ const DoctorPrescriptionEntry = () => {
 
     const removeAllergy = (tag) => {
         setAllergies(allergies.filter((t) => t !== tag));
+    };
+
+    const handleSavePastHistory = async () => {
+        try {
+            setLoading(true);
+            const payload = {
+                patient_id,
+                allergies,
+                allergy_notes: form.getFieldValue("allergy_notes"),
+                pmh: form.getFieldValue("pmh"),
+                surgical: form.getFieldValue("surgical"),
+                family: form.getFieldValue("family"),
+                immunization: form.getFieldValue("immunization"),
+                menstrual: form.getFieldValue("menstrual"),
+                smoking: form.getFieldValue("smoking"),
+                smoking_packs: form.getFieldValue("smoking_packs"),
+                alcohol: form.getFieldValue("alcohol"),
+                tobacco: form.getFieldValue("tobacco"),
+                occupation: form.getFieldValue("occupation")
+            };
+            const res = await axios.post(`${NODE_BASE_URL}/doctor/save_past_history`, payload);
+            if (res.data.success) {
+                message.success("Allergies & Past History saved successfully!");
+                // Refresh active notifications alert board
+                fetchPatientNotifications();
+            } else {
+                message.error("Failed to save past history.");
+            }
+        } catch (err) {
+            console.error("Save past history error:", err);
+            message.error("Failed to save past history to database.");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleDeletePastHistory = async () => {
+        Swal.fire({
+            title: "Delete Past History",
+            text: "Are you sure you want to delete this patient's allergies and past history record?",
+            icon: "warning",
+            showCancelButton: true,
+            confirmButtonColor: "#d33",
+            cancelButtonColor: "#3085d6",
+            confirmButtonText: "Yes, Delete It",
+            cancelButtonText: "Cancel"
+        }).then(async (result) => {
+            if (result.isConfirmed) {
+                try {
+                    setLoading(true);
+                    const res = await axios.delete(`${NODE_BASE_URL}/doctor/delete_past_history/${patient_id}`);
+                    if (res.data.success) {
+                        message.success("Past history record deleted successfully.");
+                        // Clear the UI fields
+                        form.setFieldsValue({
+                            allergy_notes: "",
+                            pmh: "",
+                            surgical: "",
+                            family: "",
+                            immunization: "",
+                            menstrual: "",
+                            smoking: undefined,
+                            smoking_packs: "",
+                            alcohol: undefined,
+                            tobacco: undefined,
+                            occupation: ""
+                        });
+                        setAllergies([]);
+                        fetchPatientNotifications();
+                    } else {
+                        message.error("Failed to delete past history.");
+                    }
+                } catch (err) {
+                    console.error("Delete past history error:", err);
+                    message.error("Failed to delete past history from database.");
+                } finally {
+                    setLoading(false);
+                }
+            }
+        });
     };
 
     // History and Lists Loading
@@ -1733,18 +1857,38 @@ const DoctorPrescriptionEntry = () => {
             };
 
             // Clinical Findings (Vitals)
-            yPos = checkPageBreak(yPos, 20);
-            doc.setFont("helvetica", "bold");
-            doc.text("Clinical Findings (Vitals):", 10, yPos);
-            yPos += 6;
-            doc.setFont("helvetica", "normal");
-            doc.text(`BP: ${values.bp_systolic || ""}/${values.bp_diastolic || ""} mmHg | Pulse: ${values.pulse || "N/A"} bpm | SpO2: ${values.spo2 || "N/A"}% | Temp: ${values.temperature || "N/A"} | Weight: ${values.weight || "N/A"} | Height: ${values.height || "N/A"} | BMI: ${values.bmi || "N/A"} | GRBS: ${values.grbs || "N/A"} mg/dl`, 10, yPos);
-            yPos += 10;
+            const hasVitals = values.bp_systolic || values.bp_diastolic || values.pulse || values.spo2 || values.temperature || values.weight || values.height || values.bmi || values.grbs;
+            if (hasVitals) {
+                yPos = checkPageBreak(yPos, 20);
+                doc.setFont("helvetica", "bold");
+                doc.text("Clinical Findings (Vitals):", 10, yPos);
+                yPos += 6;
+                doc.setFont("helvetica", "normal");
+                
+                const vitalsParts = [];
+                if (values.bp_systolic || values.bp_diastolic) {
+                    vitalsParts.push(`BP: ${values.bp_systolic || ""}/${values.bp_diastolic || ""} mmHg`);
+                }
+                if (values.pulse) vitalsParts.push(`Pulse: ${values.pulse} bpm`);
+                if (values.spo2) vitalsParts.push(`SpO2: ${values.spo2}%`);
+                if (values.temperature) vitalsParts.push(`Temp: ${values.temperature}`);
+                if (values.weight) vitalsParts.push(`Weight: ${values.weight}`);
+                if (values.height) vitalsParts.push(`Height: ${values.height}`);
+                if (values.bmi) vitalsParts.push(`BMI: ${values.bmi}`);
+                if (values.grbs) vitalsParts.push(`GRBS: ${values.grbs} mg/dl`);
+
+                doc.text(vitalsParts.join(" | "), 10, yPos);
+                yPos += 10;
+            }
 
             // Allergies & Medical History
-            const hasAllergies = allergies && allergies.length > 0;
+            const hasAllergies = Array.isArray(allergies) && allergies.length > 0;
             const hasAllergyNotes = values.allergy_notes && values.allergy_notes.trim() !== "";
-            const hasHistory = values.pmh || values.surgical || values.family || values.immunization || values.menstrual;
+            const hasHistory = (values.pmh && values.pmh.trim() !== "") ||
+                               (values.surgical && values.surgical.trim() !== "") ||
+                               (values.family && values.family.trim() !== "") ||
+                               (values.immunization && values.immunization.trim() !== "") ||
+                               (values.menstrual && values.menstrual.trim() !== "");
 
             if (hasAllergies || hasAllergyNotes || hasHistory) {
                 yPos = checkPageBreak(yPos, 15);
@@ -1769,7 +1913,7 @@ const DoctorPrescriptionEntry = () => {
                         yPos += 5;
                     });
                 }
-                if (values.pmh) {
+                if (values.pmh && values.pmh.trim() !== "") {
                     const pmhLines = doc.splitTextToSize(`PMH: ${values.pmh}`, 175);
                     pmhLines.forEach(line => {
                         yPos = checkPageBreak(yPos, 5);
@@ -1777,7 +1921,7 @@ const DoctorPrescriptionEntry = () => {
                         yPos += 5;
                     });
                 }
-                if (values.surgical) {
+                if (values.surgical && values.surgical.trim() !== "") {
                     const surgicalLines = doc.splitTextToSize(`Surgical History: ${values.surgical}`, 175);
                     surgicalLines.forEach(line => {
                         yPos = checkPageBreak(yPos, 5);
@@ -1785,7 +1929,7 @@ const DoctorPrescriptionEntry = () => {
                         yPos += 5;
                     });
                 }
-                if (values.family) {
+                if (values.family && values.family.trim() !== "") {
                     const familyLines = doc.splitTextToSize(`Family History: ${values.family}`, 175);
                     familyLines.forEach(line => {
                         yPos = checkPageBreak(yPos, 5);
@@ -1793,7 +1937,7 @@ const DoctorPrescriptionEntry = () => {
                         yPos += 5;
                     });
                 }
-                if (values.immunization) {
+                if (values.immunization && values.immunization.trim() !== "") {
                     const immLines = doc.splitTextToSize(`Immunization: ${values.immunization}`, 175);
                     immLines.forEach(line => {
                         yPos = checkPageBreak(yPos, 5);
@@ -1801,7 +1945,7 @@ const DoctorPrescriptionEntry = () => {
                         yPos += 5;
                     });
                 }
-                if (values.menstrual) {
+                if (values.menstrual && values.menstrual.trim() !== "") {
                     const menLines = doc.splitTextToSize(`Menstrual / Obstetric: ${values.menstrual}`, 175);
                     menLines.forEach(line => {
                         yPos = checkPageBreak(yPos, 5);
@@ -1813,7 +1957,10 @@ const DoctorPrescriptionEntry = () => {
             }
 
             // Social History
-            const hasSocial = values.smoking || values.alcohol || values.tobacco || values.occupation;
+            const hasSocial = (values.smoking && values.smoking !== "None") ||
+                              (values.alcohol && values.alcohol !== "None") ||
+                              (values.tobacco && values.tobacco !== "None") ||
+                              (values.occupation && values.occupation.trim() !== "");
             if (hasSocial) {
                 yPos = checkPageBreak(yPos, 15);
                 doc.setFont("helvetica", "bold");
@@ -1822,17 +1969,17 @@ const DoctorPrescriptionEntry = () => {
                 doc.setFont("helvetica", "normal");
 
                 let socialParts = [];
-                if (values.smoking) {
+                if (values.smoking && values.smoking !== "None") {
                     let smokingStr = `Smoking: ${values.smoking}`;
                     if ((values.smoking === "Current" || values.smoking === "Former") && values.smoking_packs) {
                         smokingStr += ` (${values.smoking_packs} pack-years)`;
                     }
                     socialParts.push(smokingStr);
                 }
-                if (values.alcohol) {
+                if (values.alcohol && values.alcohol !== "None") {
                     socialParts.push(`Alcohol Use: ${values.alcohol}`);
                 }
-                if (values.tobacco) {
+                if (values.tobacco && values.tobacco !== "None") {
                     socialParts.push(`Tobacco/Substance: ${values.tobacco}`);
                 }
 
@@ -1841,7 +1988,7 @@ const DoctorPrescriptionEntry = () => {
                     doc.text(socialParts.join(" | "), 15, yPos);
                     yPos += 5;
                 }
-                if (values.occupation) {
+                if (values.occupation && values.occupation.trim() !== "") {
                     yPos = checkPageBreak(yPos, 5);
                     doc.text(`Occupation: ${values.occupation}`, 15, yPos);
                     yPos += 5;
@@ -1850,14 +1997,17 @@ const DoctorPrescriptionEntry = () => {
             }
 
             // Clinical Examination & History
-            if (includeSymptoms && (values.symptoms || values.hopi || values.general_examination)) {
+            const hasExam = (values.symptoms && values.symptoms.trim() !== "") ||
+                            (values.hopi && values.hopi.trim() !== "") ||
+                            (values.general_examination && values.general_examination.trim() !== "");
+            if (includeSymptoms && hasExam) {
                 yPos = checkPageBreak(yPos, 15);
                 doc.setFont("helvetica", "bold");
                 doc.text("Clinical Examination & History:", 10, yPos);
                 yPos += 6;
                 doc.setFont("helvetica", "normal");
 
-                if (values.symptoms) {
+                if (values.symptoms && values.symptoms.trim() !== "") {
                     const symptomsText = doc.splitTextToSize(`Symptoms: ${values.symptoms}`, 175);
                     symptomsText.forEach(line => {
                         yPos = checkPageBreak(yPos, 5);
@@ -1865,7 +2015,7 @@ const DoctorPrescriptionEntry = () => {
                         yPos += 5;
                     });
                 }
-                if (values.hopi) {
+                if (values.hopi && values.hopi.trim() !== "") {
                     const hopiText = doc.splitTextToSize(`HOPI: ${values.hopi}`, 175);
                     hopiText.forEach(line => {
                         yPos = checkPageBreak(yPos, 5);
@@ -1873,7 +2023,7 @@ const DoctorPrescriptionEntry = () => {
                         yPos += 5;
                     });
                 }
-                if (values.general_examination) {
+                if (values.general_examination && values.general_examination.trim() !== "") {
                     const genLines = doc.splitTextToSize(`General Examination: ${values.general_examination}`, 175);
                     genLines.forEach(line => {
                         yPos = checkPageBreak(yPos, 5);
@@ -1885,7 +2035,11 @@ const DoctorPrescriptionEntry = () => {
             }
 
             // Systemic Examination
-            const hasSystemic = values.respiratory || values.cvs || values.cns || values.pa || values.systemic_others;
+            const hasSystemic = (values.respiratory && values.respiratory.trim() !== "") ||
+                                (values.cvs && values.cvs.trim() !== "") ||
+                                (values.cns && values.cns.trim() !== "") ||
+                                (values.pa && values.pa.trim() !== "") ||
+                                (values.systemic_others && values.systemic_others.trim() !== "");
             if (includeSymptoms && hasSystemic) {
                 yPos = checkPageBreak(yPos, 15);
                 doc.setFont("helvetica", "bold");
@@ -1893,7 +2047,7 @@ const DoctorPrescriptionEntry = () => {
                 yPos += 6;
                 doc.setFont("helvetica", "normal");
 
-                if (values.respiratory) {
+                if (values.respiratory && values.respiratory.trim() !== "") {
                     const respLines = doc.splitTextToSize(`Respiratory System: ${values.respiratory}`, 175);
                     respLines.forEach(line => {
                         yPos = checkPageBreak(yPos, 5);
@@ -1901,7 +2055,7 @@ const DoctorPrescriptionEntry = () => {
                         yPos += 5;
                     });
                 }
-                if (values.cvs) {
+                if (values.cvs && values.cvs.trim() !== "") {
                     const cvsLines = doc.splitTextToSize(`Cardiovascular System: ${values.cvs}`, 175);
                     cvsLines.forEach(line => {
                         yPos = checkPageBreak(yPos, 5);
@@ -1909,7 +2063,7 @@ const DoctorPrescriptionEntry = () => {
                         yPos += 5;
                     });
                 }
-                if (values.cns) {
+                if (values.cns && values.cns.trim() !== "") {
                     const cnsLines = doc.splitTextToSize(`Nervous System (CNS): ${values.cns}`, 175);
                     cnsLines.forEach(line => {
                         yPos = checkPageBreak(yPos, 5);
@@ -1917,7 +2071,7 @@ const DoctorPrescriptionEntry = () => {
                         yPos += 5;
                     });
                 }
-                if (values.pa) {
+                if (values.pa && values.pa.trim() !== "") {
                     const paLines = doc.splitTextToSize(`Per Abdomen (P/A): ${values.pa}`, 175);
                     paLines.forEach(line => {
                         yPos = checkPageBreak(yPos, 5);
@@ -1925,7 +2079,7 @@ const DoctorPrescriptionEntry = () => {
                         yPos += 5;
                     });
                 }
-                if (values.systemic_others) {
+                if (values.systemic_others && values.systemic_others.trim() !== "") {
                     const otherSysLines = doc.splitTextToSize(`Other Systemic Exam: ${values.systemic_others}`, 175);
                     otherSysLines.forEach(line => {
                         yPos = checkPageBreak(yPos, 5);
@@ -1937,7 +2091,7 @@ const DoctorPrescriptionEntry = () => {
             }
 
             // Diagnosis
-            if (values.diagnosis) {
+            if (values.diagnosis && values.diagnosis.trim() !== "") {
                 yPos = checkPageBreak(yPos, 15);
                 doc.setFont("helvetica", "bold");
                 doc.text("Provisional Diagnosis:", 10, yPos);
@@ -1953,7 +2107,7 @@ const DoctorPrescriptionEntry = () => {
             }
 
             // Casualty / Emergency Notes
-            if (includeSymptoms && values.casuality_notes) {
+            if (includeSymptoms && values.casuality_notes && values.casuality_notes.trim() !== "") {
                 yPos = checkPageBreak(yPos, 15);
                 doc.setFont("helvetica", "bold");
                 doc.text("Notes:", 10, yPos);
@@ -1968,43 +2122,45 @@ const DoctorPrescriptionEntry = () => {
                 yPos += 4;
             }
 
-            // Rx
-            yPos = checkPageBreak(yPos, 15);
-            doc.setFont("helvetica", "bold");
-            doc.setFontSize(12);
-            doc.text("Rx:", 10, yPos);
-            yPos += 6;
+            // Rx (Medicines Table)
+            if (allPrintMedicines.length > 0) {
+                yPos = checkPageBreak(yPos, 15);
+                doc.setFont("helvetica", "bold");
+                doc.setFontSize(12);
+                doc.text("Rx:", 10, yPos);
+                yPos += 6;
 
-            doc.setFontSize(10);
-            autoTable(doc, {
-                startY: yPos,
-                head: [['S.No', 'Medicine Name', 'Dosage', 'Frequency', 'Duration', 'Qty']],
-                body: allPrintMedicines.map((med, index) => [
-                    index + 1,
-                    med.medicine_name || "-",
-                    med.dosage || "-",
-                    med.frequency || "-",
-                    med.duration || "-",
-                    med.total_qty || "-"
-                ]),
-                theme: 'grid',
-                headStyles: { fillColor: [245, 245, 245], textColor: [0, 0, 0], fontStyle: 'bold' },
-                columnStyles: {
-                    0: { cellWidth: 12 },
-                    1: { cellWidth: 'auto' },
-                    2: { cellWidth: 25 },
-                    3: { cellWidth: 30 },
-                    4: { cellWidth: 25 },
-                    5: { cellWidth: 15 }
-                },
-                margin: { left: 10, right: 10 },
-                styles: { fontSize: 9 }
-            });
+                doc.setFontSize(10);
+                autoTable(doc, {
+                    startY: yPos,
+                    head: [['S.No', 'Medicine Name', 'Dosage', 'Frequency', 'Duration', 'Qty']],
+                    body: allPrintMedicines.map((med, index) => [
+                        index + 1,
+                        med.medicine_name || "-",
+                        med.dosage || "-",
+                        med.frequency || "-",
+                        med.duration || "-",
+                        med.total_qty || "-"
+                    ]),
+                    theme: 'grid',
+                    headStyles: { fillColor: [245, 245, 245], textColor: [0, 0, 0], fontStyle: 'bold' },
+                    columnStyles: {
+                        0: { cellWidth: 12 },
+                        1: { cellWidth: 'auto' },
+                        2: { cellWidth: 25 },
+                        3: { cellWidth: 30 },
+                        4: { cellWidth: 25 },
+                        5: { cellWidth: 15 }
+                    },
+                    margin: { left: 10, right: 10 },
+                    styles: { fontSize: 9 }
+                });
 
-            yPos = doc.lastAutoTable.finalY + 10;
+                yPos = doc.lastAutoTable.finalY + 10;
+            }
 
             // OTC / Supplements / Herbal (Printed if present)
-            if (values.otc) {
+            if (values.otc && values.otc.trim() !== "") {
                 yPos = checkPageBreak(yPos, 10);
                 doc.setFont("helvetica", "bold");
                 doc.text("OTC / Supplements / Herbal:", 10, yPos);
@@ -2035,14 +2191,18 @@ const DoctorPrescriptionEntry = () => {
                 yPos += 4;
             }
 
-            // Advice
-            if (values.diet_advice || values.rest_advice || values.next_visit_date || values.referral) {
+            // Advice & Plan
+            const hasAdvice = (values.diet_advice && values.diet_advice.trim() !== "") ||
+                              (values.rest_advice && values.rest_advice.trim() !== "") ||
+                              (values.next_visit_date) ||
+                              (values.referral && values.referral.trim() !== "");
+            if (hasAdvice) {
                 yPos = checkPageBreak(yPos, 15);
                 doc.setFont("helvetica", "bold");
                 doc.text("Advice & Plan:", 10, yPos);
                 yPos += 6;
                 doc.setFont("helvetica", "normal");
-                if (values.diet_advice) {
+                if (values.diet_advice && values.diet_advice.trim() !== "") {
                     const dietText = doc.splitTextToSize(`Advice: ${values.diet_advice}`, 180);
                     dietText.forEach(line => {
                         yPos = checkPageBreak(yPos, 5);
@@ -2050,7 +2210,7 @@ const DoctorPrescriptionEntry = () => {
                         yPos += 5;
                     });
                 }
-                if (values.rest_advice) {
+                if (values.rest_advice && values.rest_advice.trim() !== "") {
                     const restText = doc.splitTextToSize(`Rest: ${values.rest_advice}`, 180);
                     restText.forEach(line => {
                         yPos = checkPageBreak(yPos, 5);
@@ -2058,7 +2218,7 @@ const DoctorPrescriptionEntry = () => {
                         yPos += 5;
                     });
                 }
-                if (values.referral) {
+                if (values.referral && values.referral.trim() !== "") {
                     const referralText = doc.splitTextToSize(`Referral: ${values.referral}`, 180);
                     referralText.forEach(line => {
                         yPos = checkPageBreak(yPos, 5);
@@ -2721,7 +2881,7 @@ const DoctorPrescriptionEntry = () => {
                             </Col>
                             <Col xs={24} sm={12} md={4}>
                                 <Form.Item label="GRBS" name="grbs">
-                                    <Input placeholder="165" suffix="mg/dl" className="nav-input" id="grbs" />
+                                    <Input placeholder="165" suffix="mg/dl" className="nav-input" id="grbs" status={getGrbsStatus()} style={getGrbsStyle()} />
                                 </Form.Item>
                             </Col>
                         </Row>
@@ -2753,7 +2913,7 @@ const DoctorPrescriptionEntry = () => {
                                     <AntTable.Column
                                         title="BP (mmHg)"
                                         render={(_, r) => {
-                                            const abnormal = r.bp_systolic > 140 || r.bp_systolic < 90 || r.bp_diastolic > 90 || r.bp_diastolic < 60;
+                                            const abnormal = r.bp_systolic > 140 || r.bp_systolic <= 90 || r.bp_diastolic > 90 || r.bp_diastolic < 60;
                                             return <span style={{ color: abnormal ? "#d4380d" : "inherit", fontWeight: abnormal ? "bold" : "normal" }}>{r.bp_systolic}/{r.bp_diastolic}</span>;
                                         }}
                                     />
@@ -2781,8 +2941,20 @@ const DoctorPrescriptionEntry = () => {
                                     <AntTable.Column
                                         title="GRBS (mg/dl)"
                                         render={(_, r) => {
-                                            const abnormal = r.grbs > 180 || r.grbs < 70;
-                                            return <span style={{ color: abnormal ? "#d4380d" : "inherit", fontWeight: abnormal ? "bold" : "normal" }}>{r.grbs || "-"}</span>;
+                                            if (!r.grbs) return "-";
+                                            const val = parseFloat(r.grbs);
+                                            if (isNaN(val)) return r.grbs;
+                                            
+                                            let color = "inherit";
+                                            let fontWeight = "normal";
+                                            if (val < 70 || val > 200) {
+                                                color = "#d4380d"; // red
+                                                fontWeight = "bold";
+                                            } else if (val >= 140 && val <= 200) {
+                                                color = "#fa8c16"; // orange/yellow
+                                                fontWeight = "bold";
+                                            }
+                                            return <span style={{ color, fontWeight }}>{r.grbs}</span>;
                                         }}
                                     />
                                     <AntTable.Column
@@ -2940,7 +3112,7 @@ const DoctorPrescriptionEntry = () => {
         },
         {
             key: "3",
-            label: "3. History & Allergies",
+            label: "3. Allergies & Past History",
             forceRender: true,
             children: (
                 <div style={{ padding: "12px 0" }}>
@@ -3078,6 +3250,23 @@ const DoctorPrescriptionEntry = () => {
                             </Col>
                         </Row>
                     </SectionCard>
+                    <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end", marginTop: "20px" }}>
+                        <Button 
+                            danger 
+                            onClick={handleDeletePastHistory} 
+                            loading={loading}
+                        >
+                            Delete History
+                        </Button>
+                        <Button 
+                            type="primary" 
+                            style={{ background: "#4527A0", borderColor: "#4527A0" }} 
+                            onClick={handleSavePastHistory} 
+                            loading={loading}
+                        >
+                            Save History
+                        </Button>
+                    </div>
                 </div>
             )
         },
@@ -3088,6 +3277,128 @@ const DoctorPrescriptionEntry = () => {
             forceRender: true,
             children: (
                 <div style={{ padding: "12px 0" }}>
+                    {/* Upload External Reports Section (moved here as the top card) */}
+                    <SectionCard title="Upload External Reports" color={COLORS.clinical} icon="📁">
+                        <Row gutter={[16, 16]} style={{ marginBottom: "20px" }}>
+                            <Col xs={24} sm={16} md={18}>
+                                <Form.Item label="File Remarks / Description">
+                                    <Input
+                                        placeholder="Enter remarks or description for this document (e.g. Lab report, X-Ray copy, etc.)"
+                                        value={uploadRemarks}
+                                        onChange={(e) => setUploadRemarks(e.target.value)}
+                                    />
+                                </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={8} md={6} style={{ display: "flex", alignItems: "flex-end", paddingBottom: "24px" }}>
+                                <input
+                                    type="file"
+                                    accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+                                    onChange={handleReportUpload}
+                                    style={{ display: "none" }}
+                                    id="external-report-upload-input"
+                                />
+                                <label htmlFor="external-report-upload-input" style={{ width: "100%", marginBottom: 0 }}>
+                                    <Button
+                                        type="primary"
+                                        icon={<UploadOutlined />}
+                                        onClick={() => document.getElementById("external-report-upload-input").click()}
+                                        style={{ background: "#1890ff", borderColor: "#1890ff", width: "100%" }}
+                                        loading={loading}
+                                    >
+                                        Choose & Upload File
+                                    </Button>
+                                </label>
+                            </Col>
+                        </Row>
+                        <div style={{ marginBottom: "20px" }}>
+                            <span style={{ color: "#8c8c8c", fontSize: "12px" }}>
+                                * Supports PDF, Images, Word (Max 20MB). Make sure to type remarks first if you want them saved.
+                            </span>
+                        </div>
+
+                        {externalReports.length === 0 ? (
+                            <div style={{ textAlign: "center", padding: "30px", color: "#8c8c8c", border: "1px dashed #d9d9d9", borderRadius: "8px" }}>
+                                No external reports uploaded for this visit yet.
+                            </div>
+                        ) : (
+                            <div style={{ overflowX: "auto" }}>
+                                <table className="table table-bordered" style={{ width: "100%", borderCollapse: "collapse" }}>
+                                    <thead>
+                                        <tr style={{ background: "#f5f5f5" }}>
+                                            <th style={{ padding: "8px", border: "1px solid #ddd" }}>Report Name</th>
+                                            <th style={{ padding: "8px", border: "1px solid #ddd" }}>Remarks</th>
+                                            <th style={{ padding: "8px", border: "1px solid #ddd", width: "25%" }}>Uploaded At</th>
+                                            <th style={{ padding: "8px", border: "1px solid #ddd", width: "20%", textAlign: "center" }}>Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {externalReports.map((report, idx) => (
+                                            <tr key={idx}>
+                                                <td style={{ padding: "8px", border: "1px solid #ddd" }}>
+                                                    <a
+                                                        href={`${NODE_BASE_URL}${report.url}`}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        style={{ color: "#1890ff", textDecoration: "none", fontWeight: "500" }}
+                                                    >
+                                                        📄 {report.name}
+                                                    </a>
+                                                </td>
+                                                <td style={{ padding: "8px", border: "1px solid #ddd", color: "#262626" }}>
+                                                    {report.remarks || "-"}
+                                                </td>
+                                                <td style={{ padding: "8px", border: "1px solid #ddd", color: "#595959" }}>
+                                                    {report.uploadedAt}
+                                                </td>
+                                                <td style={{ padding: "8px", border: "1px solid #ddd", textAlign: "center" }}>
+                                                    <Button
+                                                        type="link"
+                                                        danger
+                                                        icon={<DeleteOutlined />}
+                                                        onClick={() => {
+                                                            Swal.fire({
+                                                                title: "Delete Report",
+                                                                text: "Are you sure you want to delete this report?",
+                                                                icon: "warning",
+                                                                showCancelButton: true,
+                                                                confirmButtonColor: "#d33",
+                                                                cancelButtonColor: "#3085d6",
+                                                                confirmButtonText: "Yes, Delete",
+                                                                cancelButtonText: "No"
+                                                            }).then(async (result) => {
+                                                                if (result.isConfirmed) {
+                                                                    const reportToDelete = report;
+                                                                    if (reportToDelete.id) {
+                                                                        try {
+                                                                            setLoading(true);
+                                                                            await axios.delete(`${NODE_BASE_URL}/doctor/delete_report/${reportToDelete.id}`);
+                                                                            setExternalReports(prev => prev.filter((_, i) => i !== idx));
+                                                                            message.success("Report deleted successfully!");
+                                                                        } catch (err) {
+                                                                            console.error(err);
+                                                                            message.error("Failed to delete report from database");
+                                                                        } finally {
+                                                                            setLoading(false);
+                                                                        }
+                                                                    } else {
+                                                                        setExternalReports(prev => prev.filter((_, i) => i !== idx));
+                                                                        message.success("Report reference removed.");
+                                                                    }
+                                                                }
+                                                            });
+                                                        }}
+                                                    >
+                                                        Remove
+                                                    </Button>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </SectionCard>
+
                     <SectionCard title="Assessment" color={COLORS.assessment} icon="📝">
                         <Row gutter={[16, 16]}>
                             <Col span={24}>
@@ -3235,10 +3546,20 @@ const DoctorPrescriptionEntry = () => {
 
                             <div style={{ marginTop: "15px" }}>
                                 <h5 style={{ fontWeight: "600", marginBottom: "10px", color: "#1890ff" }}>Active Patient Alerts</h5>
-                                {notifications.length === 0 ? (
+                                {notifications.length === 0 && allergies.length === 0 ? (
                                     <span style={{ fontStyle: "italic", color: "#8c8c8c", fontSize: "13px" }}>No active alerts set for this patient.</span>
                                 ) : (
                                     <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                                        {/* Patient Allergies styled as alert cards */}
+                                        {allergies.map((allergy, idx) => (
+                                            <div key={`allergy-alert-${idx}`} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#fff1f0", padding: "8px 12px", borderRadius: "6px", border: "1px solid #ffa39e" }}>
+                                                <span style={{ fontSize: "13px", color: "#cf1322", fontWeight: "bold" }}>
+                                                    ⚠️ ALLERGY: {allergy} {form.getFieldValue("allergy_notes") ? `(${form.getFieldValue("allergy_notes")})` : ""}
+                                                </span>
+                                                <span style={{ fontSize: "11px", color: "#f5222d", fontWeight: "bold", textTransform: "uppercase" }}>Critical Allergy</span>
+                                            </div>
+                                        ))}
+
                                         {notifications.map(notif => (
                                             <div key={notif.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#f5f5f5", padding: "8px 12px", borderRadius: "6px", border: "1px solid #d9d9d9" }}>
                                                 <span style={{ fontSize: "13px", color: "#333", fontWeight: "500" }}>{notif.message}</span>
@@ -3628,12 +3949,7 @@ const DoctorPrescriptionEntry = () => {
                             </table>
                         </div>
 
-                        {/* Moved OTC / Supplements / Herbal field here */}
-                        <div style={{ marginTop: "16px" }}>
-                            <Form.Item label="OTC / Supplements / Herbal" name="otc">
-                                <TextArea rows={2} placeholder="Vitamins, supplements, herbal medicines..." className="nav-input" id="otc" />
-                            </Form.Item>
-                        </div>
+
                     </SectionCard>
 
                     {/* Lab Tests Card */}
@@ -3729,135 +4045,8 @@ const DoctorPrescriptionEntry = () => {
                             </Form.Item>
                         )}
                     </SectionCard>
-                </div>
-            )
-        },
-        {
-            key: "5",
-            label: "5. External Reports",
-            forceRender: true,
-            children: (
-                <div style={{ padding: "12px 0" }}>
-                    <SectionCard title="Upload External Reports" color={COLORS.clinical} icon="📁">
-                        <Row gutter={[16, 16]} style={{ marginBottom: "20px" }}>
-                            <Col xs={24} sm={16} md={18}>
-                                <Form.Item label="File Remarks / Description">
-                                    <Input
-                                        placeholder="Enter remarks or description for this document (e.g. Lab report, X-Ray copy, etc.)"
-                                        value={uploadRemarks}
-                                        onChange={(e) => setUploadRemarks(e.target.value)}
-                                    />
-                                </Form.Item>
-                            </Col>
-                            <Col xs={24} sm={8} md={6} style={{ display: "flex", alignItems: "flex-end", paddingBottom: "24px" }}>
-                                <input
-                                    type="file"
-                                    accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
-                                    onChange={handleReportUpload}
-                                    style={{ display: "none" }}
-                                    id="external-report-upload-input"
-                                />
-                                <label htmlFor="external-report-upload-input" style={{ width: "100%", marginBottom: 0 }}>
-                                    <Button
-                                        type="primary"
-                                        icon={<UploadOutlined />}
-                                        onClick={() => document.getElementById("external-report-upload-input").click()}
-                                        style={{ background: "#1890ff", borderColor: "#1890ff", width: "100%" }}
-                                        loading={loading}
-                                    >
-                                        Choose & Upload File
-                                    </Button>
-                                </label>
-                            </Col>
-                        </Row>
-                        <div style={{ marginBottom: "20px" }}>
-                            <span style={{ color: "#8c8c8c", fontSize: "12px" }}>
-                                * Supports PDF, Images, Word (Max 20MB). Make sure to type remarks first if you want them saved.
-                            </span>
-                        </div>
 
-                        {externalReports.length === 0 ? (
-                            <div style={{ textAlign: "center", padding: "30px", color: "#8c8c8c", border: "1px dashed #d9d9d9", borderRadius: "8px" }}>
-                                No external reports uploaded for this visit yet.
-                            </div>
-                        ) : (
-                            <div style={{ overflowX: "auto" }}>
-                                <table className="table table-bordered" style={{ width: "100%", borderCollapse: "collapse" }}>
-                                    <thead>
-                                        <tr style={{ background: "#f5f5f5" }}>
-                                            <th style={{ padding: "8px", border: "1px solid #ddd" }}>Report Name</th>
-                                            <th style={{ padding: "8px", border: "1px solid #ddd" }}>Remarks</th>
-                                            <th style={{ padding: "8px", border: "1px solid #ddd", width: "25%" }}>Uploaded At</th>
-                                            <th style={{ padding: "8px", border: "1px solid #ddd", width: "20%", textAlign: "center" }}>Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {externalReports.map((report, idx) => (
-                                            <tr key={idx}>
-                                                <td style={{ padding: "8px", border: "1px solid #ddd" }}>
-                                                    <a
-                                                        href={`${NODE_BASE_URL}${report.url}`}
-                                                        target="_blank"
-                                                        rel="noopener noreferrer"
-                                                        style={{ color: "#1890ff", textDecoration: "none", fontWeight: "500" }}
-                                                    >
-                                                        📄 {report.name}
-                                                    </a>
-                                                </td>
-                                                <td style={{ padding: "8px", border: "1px solid #ddd", color: "#262626" }}>
-                                                    {report.remarks || "-"}
-                                                </td>
-                                                <td style={{ padding: "8px", border: "1px solid #ddd", color: "#595959" }}>
-                                                    {report.uploadedAt}
-                                                </td>
-                                                <td style={{ padding: "8px", border: "1px solid #ddd", textAlign: "center" }}>
-                                                    <Button
-                                                        type="link"
-                                                        danger
-                                                        icon={<DeleteOutlined />}
-                                                        onClick={() => {
-                                                            Swal.fire({
-                                                                title: "Delete Report",
-                                                                text: "Are you sure you want to delete this report?",
-                                                                icon: "warning",
-                                                                showCancelButton: true,
-                                                                confirmButtonColor: "#d33",
-                                                                cancelButtonColor: "#3085d6",
-                                                                confirmButtonText: "Yes, Delete",
-                                                                cancelButtonText: "No"
-                                                            }).then(async (result) => {
-                                                                if (result.isConfirmed) {
-                                                                    const reportToDelete = report;
-                                                                    if (reportToDelete.id) {
-                                                                        try {
-                                                                            setLoading(true);
-                                                                            await axios.delete(`${NODE_BASE_URL}/doctor/delete_report/${reportToDelete.id}`);
-                                                                            setExternalReports(prev => prev.filter((_, i) => i !== idx));
-                                                                            message.success("Report deleted successfully!");
-                                                                        } catch (err) {
-                                                                            console.error(err);
-                                                                            message.error("Failed to delete report from database");
-                                                                        } finally {
-                                                                            setLoading(false);
-                                                                        }
-                                                                    } else {
-                                                                        setExternalReports(prev => prev.filter((_, i) => i !== idx));
-                                                                        message.success("Report reference removed.");
-                                                                    }
-                                                                }
-                                                            });
-                                                        }}
-                                                    >
-                                                        Remove
-                                                    </Button>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
-                    </SectionCard>
+
                 </div>
             )
         }
@@ -4014,6 +4203,30 @@ const DoctorPrescriptionEntry = () => {
 
             {/* Custom Top-Right Notifications Portal */}
             <div className="top-right-notifications">
+                {/* Allergy Alerts in Alert Board style */}
+                {allergies
+                    .filter(allergy => !dismissedAllergies.includes(allergy))
+                    .map((allergy, idx) => (
+                        <div key={`allergy-portal-${idx}`} className="small-notification-card" style={{ borderLeft: "5px solid #f5222d", background: "#fff1f0" }}>
+                            <button
+                                className="close-btn"
+                                onClick={() => {
+                                    setDismissedAllergies([...dismissedAllergies, allergy]);
+                                    message.success("Allergy alert dismissed from view.");
+                                }}
+                            >
+                                ✕
+                            </button>
+                            <div style={{ fontWeight: "bold", fontSize: "14px", color: "#cf1322", marginBottom: "4px" }}>
+                                ⚠️ Allergy Alert
+                            </div>
+                            <p style={{ margin: 0, fontSize: "13px", color: "#333", fontWeight: "500" }}>
+                                Patient has allergy: <strong>{allergy}</strong>
+                                {form.getFieldValue("allergy_notes") ? <span style={{ fontSize: "12px", display: "block", marginTop: "4px", color: "#555" }}>Notes: {form.getFieldValue("allergy_notes")}</span> : ""}
+                            </p>
+                        </div>
+                    ))}
+
                 {/* Persistent notifications */}
                 {notifications
                     .filter(n => !dismissedNotifications.includes(n.id))

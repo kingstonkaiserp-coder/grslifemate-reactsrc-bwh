@@ -152,6 +152,7 @@ const VisitVitalsEntry = () => {
     const pulseVal = Form.useWatch("pulse", form);
     const spo2Val = Form.useWatch("spo2", form);
     const tempVal = Form.useWatch("temperature", form);
+    const grbsVal = Form.useWatch("grbs", form);
 
     const getBPSysStatus = () => {
         const val = parseFloat(bpSystolicVal);
@@ -222,6 +223,22 @@ const VisitVitalsEntry = () => {
     const getTempStyle = () => {
         const status = getTempStatus();
         if (status === "error") return { backgroundColor: "#fff1f0" };
+        return {};
+    };
+
+    const getGrbsStatus = () => {
+        const val = parseFloat(grbsVal);
+        if (!isNaN(val)) {
+            if (val < 70 || val > 200) return "error";
+            if (val >= 140 && val <= 200) return "warning";
+        }
+        return undefined;
+    };
+
+    const getGrbsStyle = () => {
+        const status = getGrbsStatus();
+        if (status === "error") return { backgroundColor: "#fff1f0" };
+        if (status === "warning") return { backgroundColor: "#fffbe6" };
         return {};
     };
 
@@ -741,7 +758,7 @@ const VisitVitalsEntry = () => {
                             </Col>
                             <Col xs={24} sm={12} md={4}>
                                 <Form.Item label="GRBS" name="grbs">
-                                    <Input placeholder="165" suffix="mg/dl" />
+                                    <Input placeholder="165" suffix="mg/dl" status={getGrbsStatus()} style={getGrbsStyle()} />
                                 </Form.Item>
                             </Col>
                         </Row>
@@ -938,8 +955,20 @@ const VisitVitalsEntry = () => {
                                     <AntTable.Column
                                         title="GRBS (mg/dl)"
                                         render={(_, r) => {
-                                            const abnormal = r.grbs > 180 || r.grbs < 70;
-                                            return <span style={{ color: abnormal ? "#d4380d" : "inherit", fontWeight: abnormal ? "bold" : "normal" }}>{r.grbs || "-"}</span>;
+                                            if (!r.grbs) return "-";
+                                            const val = parseFloat(r.grbs);
+                                            if (isNaN(val)) return r.grbs;
+                                            
+                                            let color = "inherit";
+                                            let fontWeight = "normal";
+                                            if (val < 70 || val > 200) {
+                                                color = "#d4380d"; // red
+                                                fontWeight = "bold";
+                                            } else if (val >= 140 && val <= 200) {
+                                                color = "#fa8c16"; // orange/yellow
+                                                fontWeight = "bold";
+                                            }
+                                            return <span style={{ color, fontWeight }}>{r.grbs}</span>;
                                         }}
                                     />
                                     <AntTable.Column
