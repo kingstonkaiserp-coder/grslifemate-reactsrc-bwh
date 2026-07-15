@@ -49,6 +49,17 @@ const COLORS = {
   DENGUE_CARD: '#fff2e8'
 };
 
+const CustomDatePicker = ({ value, onChange, ...props }) => {
+  const selectedDate = value ? (moment.isMoment(value) ? value.toDate() : new Date(value)) : null;
+  return (
+    <DatePicker
+      selected={selectedDate}
+      onChange={(date) => onChange && onChange(date)}
+      {...props}
+    />
+  );
+};
+
 const LabReportForm = () => {
   const [form] = Form.useForm();
   const location = useLocation();
@@ -323,7 +334,7 @@ const handleKeyDown = useCallback((currentIndex, e) => {
           patient_id: patient_info[0]?.patient_id,
           visit_id: visit_id,
           c_date: formatDate(f_s_date1),
-          r_date: formatDate(f_s_date2)
+          r_date: formatDate(f_s_date2) || moment()
         }}
       >
         <Form.Item name="patient_id" noStyle>
@@ -550,41 +561,33 @@ const handleKeyDown = useCallback((currentIndex, e) => {
 
           <Row gutter={16} style={{ marginBottom: 24 }}>
             <Col xs={24} md={12}>
-                <Form.Item
-                      label="Sample Collected Date/Time"
-                      name="c_date"
-                      rules={[{ required: true, message: 'Please select report date' }]}
-                      getValueProps={(value) => ({
-                        selected: value ? new Date(value) : null,
-                      })}
-                    >
-                      <DatePicker
-                        onChange={(date) => form.setFieldsValue({ c_date: date })}
-                        className="form-control"
-                        showTimeSelect
-                        dateFormat="dd/MM/yyyy h:mm aa"
-                        placeholderText="Select a date"
-                      />
-                  </Form.Item>
+                 <Form.Item
+                       label="Sample Collected Date/Time"
+                       name="c_date"
+                       rules={[{ required: true, message: 'Please select report date' }]}
+                     >
+                       <CustomDatePicker
+                         className="form-control"
+                         showTimeSelect
+                         dateFormat="dd/MM/yyyy h:mm aa"
+                         placeholderText="Select a date"
+                       />
+                   </Form.Item>
 
             </Col>
             <Col xs={24} md={12}>
-              <Form.Item
-                  label="Report Date/Time"
-                  name="r_date"
-                  rules={[{ required: true, message: 'Please select report date' }]}
-                  getValueProps={(value) => ({
-                    selected: value ? new Date(value) : null,
-                  })}
-                >
-                  <DatePicker
-                    onChange={(date) => form.setFieldsValue({ r_date: date })}
-                    className="form-control"
-                    showTimeSelect
-                    dateFormat="dd/MM/yyyy h:mm aa"
-                    placeholderText="Select a date"
-                  />
-                </Form.Item>
+               <Form.Item
+                   label="Report Date/Time"
+                   name="r_date"
+                   rules={[{ required: true, message: 'Please select report date' }]}
+                 >
+                   <CustomDatePicker
+                     className="form-control"
+                     showTimeSelect
+                     dateFormat="dd/MM/yyyy h:mm aa"
+                     placeholderText="Select a date"
+                   />
+                 </Form.Item>
             </Col>
           </Row>
           <Row justify="center" style={{ marginBottom: 16 }}>

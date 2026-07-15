@@ -17,9 +17,11 @@ import {
     AutoComplete,
     Alert,
     notification,
+    Popover,
 } from "antd";
 import axios from "axios";
 import moment from "moment";
+import dayjs from "dayjs";
 import { BASE_URL, NODE_BASE_URL, PUBLIC_URL } from "../../App";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -40,6 +42,82 @@ import PharmacyBillModal from "../Pharmacy/bills_view";
 
 const { TextArea } = Input;
 const { Option } = Select;
+
+const ScanDetailsTable = ({ reportId }) => {
+    const [details, setDetails] = useState([]);
+    const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        const fetchDetails = async () => {
+            try {
+                setLoading(true);
+                const res = await axios.get(`${NODE_BASE_URL}/doctor/scan_report_details/${reportId}`);
+                setDetails(res.data.details || []);
+            } catch (err) {
+                console.error("Failed to load scan report details:", err);
+            } finally {
+                setLoading(false);
+            }
+        };
+        if (reportId) {
+            fetchDetails();
+        }
+    }, [reportId]);
+
+    return (
+        <AntTable
+            dataSource={details}
+            rowKey="id"
+            loading={loading}
+            pagination={false}
+            size="small"
+            bordered
+        >
+            <AntTable.Column title="Parameter" dataIndex="test_label_name" width="30%" />
+            <AntTable.Column title="Value" dataIndex="report_value" width="30%" render={(val) => <strong style={{ color: "#d4380d" }}>{val}</strong>} />
+            <AntTable.Column title="Units" dataIndex="units" width="20%" />
+            <AntTable.Column title="Reference Range" dataIndex="ref_range" width="20%" />
+        </AntTable>
+    );
+};
+
+const LabDetailsTable = ({ reportId }) => {
+    const [details, setDetails] = useState([]);
+    const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        const fetchDetails = async () => {
+            try {
+                setLoading(true);
+                const res = await axios.get(`${NODE_BASE_URL}/doctor/lab_report_details/${reportId}`);
+                setDetails(res.data.details || []);
+            } catch (err) {
+                console.error("Failed to load lab report details:", err);
+            } finally {
+                setLoading(false);
+            }
+        };
+        if (reportId) {
+            fetchDetails();
+        }
+    }, [reportId]);
+
+    return (
+        <AntTable
+            dataSource={details}
+            rowKey="id"
+            loading={loading}
+            pagination={false}
+            size="small"
+            bordered
+        >
+            <AntTable.Column title="Parameter" dataIndex="test_label_name" width="30%" />
+            <AntTable.Column title="Value" dataIndex="report_value" width="30%" render={(val) => <strong style={{ color: "#d4380d" }}>{val}</strong>} />
+            <AntTable.Column title="Units" dataIndex="units" width="20%" />
+            <AntTable.Column title="Reference Range" dataIndex="ref_range" width="20%" />
+        </AntTable>
+    );
+};
 
 // Frequency and duration helpers
 const parseFrequency = (freqStr) => {
@@ -402,6 +480,9 @@ const DoctorPrescriptionEntry = () => {
     const [referringDoctors, setReferringDoctors] = useState([]);
     const [department, setDepartment] = useState([]);
     const [patientCategory, setPatientCategory] = useState([]);
+    const [doctorHistory, setDoctorHistory] = useState([]);
+    const [doctorHistoryModalVisible, setDoctorHistoryModalVisible] = useState(false);
+    const [doctorHistoryLoading, setDoctorHistoryLoading] = useState(false);
 
     const labTestValues = React.useMemo(() => {
         return selectedLabTests.map(test => typeof test === 'string' ? test : (test.test_code || test.id));
@@ -424,8 +505,22 @@ const DoctorPrescriptionEntry = () => {
     const [xrayModal, setXrayModal] = useState(false);
     const [xrayNotes, setXrayNotes] = useState([]);
     const [xrayNotesModal, setXrayNotesModal] = useState(false);
+    const [scanReportsModal, setScanReportsModal] = useState(false);
+    const [scanReportsList, setScanReportsList] = useState([]);
+    const [reportDetailsModalOpen, setReportDetailsModalOpen] = useState(false);
+    const [activeReportId, setActiveReportId] = useState(null);
+    const [activeReportType, setActiveReportType] = useState('lab');
+    const [labRemarks, setLabRemarks] = useState({});
+    const [xrayRemarks, setXrayRemarks] = useState({});
+    const [scanRemarks, setScanRemarks] = useState({});
     const [uploadedFilesModalOpen, setUploadedFilesModalOpen] = useState(false);
     const [xrayLoading, setXrayLoading] = useState(false);
+    const [labUploadRemarks, setLabUploadRemarks] = useState("");
+    const [xrayUploadRemarks, setXrayUploadRemarks] = useState("");
+    const [scanUploadRemarks, setScanUploadRemarks] = useState("");
+    const [labUploadDescription, setLabUploadDescription] = useState("");
+    const [xrayUploadDescription, setXrayUploadDescription] = useState("");
+    const [scanUploadDescription, setScanUploadDescription] = useState("");
     const [viewRecordModal, setViewRecordModal] = useState(false);
     const [selectedRecord, setSelectedRecord] = useState(null);
     const [vitalsList, setVitalsList] = useState([]);
@@ -433,9 +528,139 @@ const DoctorPrescriptionEntry = () => {
     const [dismissedNotifications, setDismissedNotifications] = useState([]);
     const [vitalsAlertDismissed, setVitalsAlertDismissed] = useState(false);
     const [dismissedAllergies, setDismissedAllergies] = useState([]);
+    const [dismissedHistory, setDismissedHistory] = useState([]);
+
+    // Medical History States & Helpers
+    const [medicalHistory, setMedicalHistory] = useState([]);
+    const [problemTypes, setProblemTypes] = useState([]);
+    const [newProblemType, setNewProblemType] = useState(undefined);
+    const [newProblemYear, setNewProblemYear] = useState("");
+
+    const defaultProblemTypes = [
+        { value: 'Diabetic', label: 'Diabetic' },
+        { value: 'HTN', label: 'HTN' },
+        { value: 'Asthama', label: 'Asthama' },
+        { value: 'Hypothyroid', label: 'Hypothyroid' },
+        { value: 'CKD', label: 'CKD' },
+        { value: 'CVD', label: 'CVD' },
+        { value: 'COPD', label: 'COPD' },
+        { value: 'Epilepsy', label: 'Epilepsy' },
+        { value: 'Other', label: 'Other' }
+    ];
+
+    const handleAddMedicalHistory = () => {
+        if (!newProblemType) {
+            Swal.fire({
+                icon: "warning",
+                title: "Required",
+                text: "Please select a problem type."
+            });
+            return;
+        }
+
+        if (!newProblemYear || !newProblemYear.trim()) {
+            Swal.fire({
+                icon: "warning",
+                title: "Required",
+                text: "Please enter diagnosis year or duration."
+            });
+            return;
+        }
+
+        const exists = medicalHistory.some(item => item.problem_type === newProblemType);
+        if (exists) {
+            Swal.fire({
+                icon: "warning",
+                title: "Duplicate",
+                text: `${newProblemType} is already added. You can update its notes below.`
+            });
+            return;
+        }
+
+        setMedicalHistory([
+            ...medicalHistory,
+            { problem_type: newProblemType, year: newProblemYear || "-", comments: "" }
+        ]);
+
+        setNewProblemType(undefined);
+        setNewProblemYear("");
+    };
+
+    const handleRemoveMedicalHistory = (index) => {
+        const updated = [...medicalHistory];
+        updated.splice(index, 1);
+        setMedicalHistory(updated);
+    };
+
+    const handleUpdateComments = (index, val) => {
+        const updated = [...medicalHistory];
+        updated[index].comments = val;
+        setMedicalHistory(updated);
+    };
 
     const doctorId = localStorage.getItem("emp_id");
     const doctorName = localStorage.getItem("name");
+
+    const handleUpdateDoctor = async () => {
+        const selectedDoctorName = form.getFieldValue("referring_doctor");
+        if (!selectedDoctorName) {
+            message.warning("Please select a doctor to update");
+            return;
+        }
+        const selectedDoc = referringDoctors.find(doc => doc.name === selectedDoctorName);
+        if (!selectedDoc) {
+            message.warning("Selected doctor is not found in master database");
+            return;
+        }
+
+        Swal.fire({
+            title: 'Are you sure?',
+            text: `Do you want to update the doctor for this visit to ${selectedDoctorName}?`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#3085d6',
+            cancelButtonColor: '#d33',
+            confirmButtonText: 'Yes, update it!',
+            cancelButtonText: 'Cancel'
+        }).then(async (result) => {
+            if (result.isConfirmed) {
+                try {
+                    const res = await axios.post(`${NODE_BASE_URL}/doctor/update_visit_doctor`, {
+                        visit_id,
+                        doctor_id: selectedDoc.id,
+                        name: doctorName || "Doctor"
+                    });
+                    if (res.data.success) {
+                        Swal.fire('Updated!', 'Doctor updated successfully.', 'success');
+                        fetchPatientInfo();
+                    } else {
+                        Swal.fire('Failed!', 'Failed to update doctor: ' + res.data.message, 'error');
+                    }
+                } catch (err) {
+                    console.error('Error updating doctor:', err);
+                    Swal.fire('Error!', err.response?.data?.message || 'Error updating doctor.', 'error');
+                }
+            }
+        });
+    };
+
+    const handleShowDoctorHistory = async () => {
+        setDoctorHistoryModalVisible(true);
+        setDoctorHistoryLoading(true);
+        try {
+            const res = await axios.get(`${NODE_BASE_URL}/doctor/visit_doctor_history/${patient_id}`);
+            if (res.data.success) {
+                setDoctorHistory(res.data.history || []);
+            } else {
+                message.error("Failed to load doctor change history");
+            }
+        } catch (err) {
+            console.error("Failed to fetch doctor history:", err);
+            message.error("Failed to fetch doctor change history");
+        } finally {
+            setDoctorHistoryLoading(false);
+        }
+    };
 
     const [listeningField, setListeningField] = useState(null);
     const [recognition, setRecognition] = useState(null);
@@ -452,7 +677,35 @@ const DoctorPrescriptionEntry = () => {
     const [notesMedicines, setNotesMedicines] = useState([]);
     const [notesDiagnostics, setNotesDiagnostics] = useState([]);
     const [externalReports, setExternalReports] = useState([]);
+    const [externalRemarks, setExternalRemarks] = useState({});
+    const [editingRemarks, setEditingRemarks] = useState({});
     const [uploadRemarks, setUploadRemarks] = useState("");
+    const [uploadCategory, setUploadCategory] = useState("general");
+    const [uploadDescription, setUploadDescription] = useState("");
+
+    useEffect(() => {
+        const fetchExternalRemarks = async () => {
+            const ids = externalReports.map(r => r.id).filter(Boolean);
+            if (ids.length === 0) return;
+            try {
+                const remarksRes = await axios.post(`${NODE_BASE_URL}/doctor/get_reports_remarks`, {
+                    report_ids: ids,
+                    report_type: 'external'
+                });
+                const remarksMap = {};
+                remarksRes.data.remarks.forEach(r => {
+                    if (!remarksMap[r.report_id]) {
+                        remarksMap[r.report_id] = [];
+                    }
+                    remarksMap[r.report_id].push(r);
+                });
+                setExternalRemarks(remarksMap);
+            } catch (err) {
+                console.error("Error fetching external remarks:", err);
+            }
+        };
+        fetchExternalRemarks();
+    }, [externalReports]);
 
     // Scroll active item into view during arrow key navigation
     useEffect(() => {
@@ -480,7 +733,7 @@ const DoctorPrescriptionEntry = () => {
     const getBPSysStatus = () => {
         const val = parseFloat(bpSystolicVal);
         if (!isNaN(val)) {
-            if (val <= 90 || val >= 160) return "error";
+            if (val <= 90 || val > 140) return "error";
         }
         return undefined;
     };
@@ -513,7 +766,7 @@ const DoctorPrescriptionEntry = () => {
     const getTempStatus = () => {
         const val = parseFloat(tempVal);
         if (!isNaN(val)) {
-            if (val >= 100) return "error";
+            if (val < 95.0 || val > 99.5) return "error";
         }
         return undefined;
     };
@@ -835,23 +1088,28 @@ const DoctorPrescriptionEntry = () => {
                 const response = await axios.post(`${NODE_BASE_URL}/doctor/upload_report`, {
                     fileData: base64Data,
                     fileName: file.name,
+                    description: uploadDescription,
                     remarks: uploadRemarks,
                     patient_id: patient_id,
                     visit_id: visit_id,
                     doctor_id: doctorId,
-                    doctor_name: doctorName
+                    doctor_name: doctorName,
+                    document_type: uploadCategory
                 });
 
                 if (response.data.success) {
                     const newReport = {
                         id: response.data.id,
-                        name: file.name,
+                        name: uploadDescription || file.name,
                         url: response.data.fileUrl,
                         remarks: uploadRemarks,
+                        document_type: uploadCategory,
                         uploadedAt: response.data.uploadedAt || new Date().toLocaleString()
                     };
                     setExternalReports(prev => [...prev, newReport]);
+                    setUploadDescription("");
                     setUploadRemarks("");
+                    setUploadCategory("general");
                     message.success("Report uploaded successfully!");
                 }
             } catch (error) {
@@ -1035,6 +1293,30 @@ const DoctorPrescriptionEntry = () => {
                 setMedicineOptions(res.data.masterData.allMedicines || []);
                 setLabTests(res.data.masterData.allLabTests || []);
                 setReferringDoctors(res.data.masterData.referringDoctors || []);
+                setProblemTypes(res.data.masterData.problem_type || []);
+            }
+
+            const rawPmh = res.data.past_history ? res.data.past_history.pmh : (res.data.prescription ? res.data.prescription.pmh : null);
+            let initialPmhGeneral = "";
+            if (rawPmh) {
+                try {
+                    const parsedPmh = JSON.parse(rawPmh);
+                    if (parsedPmh && typeof parsedPmh === 'object' && !Array.isArray(parsedPmh)) {
+                        initialPmhGeneral = parsedPmh.pmh_general || "";
+                        setMedicalHistory(parsedPmh.problem_list || []);
+                    } else if (Array.isArray(parsedPmh)) {
+                        setMedicalHistory(parsedPmh);
+                        initialPmhGeneral = "";
+                    } else {
+                        initialPmhGeneral = rawPmh;
+                        setMedicalHistory([]);
+                    }
+                } catch (e) {
+                    initialPmhGeneral = rawPmh;
+                    setMedicalHistory([]);
+                }
+            } else {
+                setMedicalHistory([]);
             }
 
             setDepartment(res.data.department);
@@ -1070,7 +1352,7 @@ const DoctorPrescriptionEntry = () => {
                     diet_advice: prescription.diet_advice,
                     rest_advice: prescription.rest_advice,
                     next_visit_date: prescription.next_visit_date
-                        ? moment(prescription.next_visit_date)
+                        ? dayjs(prescription.next_visit_date)
                         : null,
                     visit_time: prescription.visit_time || (res.data.patient?.visit_date ? moment(res.data.patient.visit_date).format("HH:mm") : moment().format("HH:mm")),
                     visit_type: prescription.visit_type ? String(prescription.visit_type) : parsedCategory,
@@ -1084,7 +1366,7 @@ const DoctorPrescriptionEntry = () => {
                     bmi: prescription.bmi,
                     grbs: prescription.grbs,
                     allergy_notes: res.data.past_history ? res.data.past_history.allergy_notes : prescription.allergy_notes,
-                    pmh: res.data.past_history ? res.data.past_history.pmh : prescription.pmh,
+                    pmh_general: initialPmhGeneral,
                     surgical: res.data.past_history ? res.data.past_history.surgical : prescription.surgical,
                     family: res.data.past_history ? res.data.past_history.family : prescription.family,
                     immunization: res.data.past_history ? res.data.past_history.immunization : prescription.immunization,
@@ -1159,8 +1441,29 @@ const DoctorPrescriptionEntry = () => {
                 setExternalReports(res.data.external_reports || []);
                 const pCat = res.data.patient?.patient_category;
                 const parsedCategory = pCat ? String(pCat) : undefined;
-                
+
                 const pastHistory = res.data.past_history;
+                let initialPmhGeneral = "";
+                if (pastHistory && pastHistory.pmh) {
+                    try {
+                        const parsedPmh = JSON.parse(pastHistory.pmh);
+                        if (parsedPmh && typeof parsedPmh === 'object' && !Array.isArray(parsedPmh)) {
+                            initialPmhGeneral = parsedPmh.pmh_general || "";
+                            setMedicalHistory(parsedPmh.problem_list || []);
+                        } else if (Array.isArray(parsedPmh)) {
+                            setMedicalHistory(parsedPmh);
+                            initialPmhGeneral = "";
+                        } else {
+                            initialPmhGeneral = pastHistory.pmh;
+                            setMedicalHistory([]);
+                        }
+                    } catch (e) {
+                        initialPmhGeneral = pastHistory.pmh;
+                        setMedicalHistory([]);
+                    }
+                } else {
+                    setMedicalHistory([]);
+                }
 
                 form.setFieldsValue({
                     visit_time: res.data.patient?.visit_date ? moment(res.data.patient.visit_date).format("HH:mm") : moment().format("HH:mm"),
@@ -1172,7 +1475,7 @@ const DoctorPrescriptionEntry = () => {
                     referral: "",
                     // Set history fields if pastHistory exists
                     allergy_notes: pastHistory ? pastHistory.allergy_notes : "",
-                    pmh: pastHistory ? pastHistory.pmh : "",
+                    pmh_general: initialPmhGeneral,
                     surgical: pastHistory ? pastHistory.surgical : "",
                     family: pastHistory ? pastHistory.family : "",
                     immunization: pastHistory ? pastHistory.immunization : "",
@@ -1259,7 +1562,7 @@ const DoctorPrescriptionEntry = () => {
                 patient_id,
                 allergies,
                 allergy_notes: form.getFieldValue("allergy_notes"),
-                pmh: form.getFieldValue("pmh"),
+                pmh: JSON.stringify({ pmh_general: form.getFieldValue("pmh_general") || "", problem_list: medicalHistory }),
                 surgical: form.getFieldValue("surgical"),
                 family: form.getFieldValue("family"),
                 immunization: form.getFieldValue("immunization"),
@@ -1378,6 +1681,65 @@ const DoctorPrescriptionEntry = () => {
         }
     };
 
+    const handleSaveRemark = async (report_id, report_type, remarks) => {
+        try {
+            setLoading(true);
+            const res = await axios.post(`${NODE_BASE_URL}/doctor/save_report_remark`, {
+                report_id,
+                report_type,
+                remarks,
+                created_by: doctorName || "Doctor"
+            });
+            if (res.data.success) {
+                message.success("Remarks saved successfully");
+
+                // Clear the editing state for this report
+                setEditingRemarks(prev => {
+                    const copy = { ...prev };
+                    delete copy[report_id];
+                    return copy;
+                });
+
+                const newRemarkObj = {
+                    report_id,
+                    remarks,
+                    created_by: doctorName || "Doctor",
+                    created_at: new Date().toISOString()
+                };
+
+                // Append to the correct state hook mapping
+                if (report_type === 'lab') {
+                    setLabRemarks(prev => ({
+                        ...prev,
+                        [report_id]: [newRemarkObj, ...(prev[report_id] || [])]
+                    }));
+                } else if (report_type === 'xray') {
+                    setXrayRemarks(prev => ({
+                        ...prev,
+                        [report_id]: [newRemarkObj, ...(prev[report_id] || [])]
+                    }));
+                } else if (report_type === 'scan') {
+                    setScanRemarks(prev => ({
+                        ...prev,
+                        [report_id]: [newRemarkObj, ...(prev[report_id] || [])]
+                    }));
+                } else if (report_type === 'external') {
+                    setExternalRemarks(prev => ({
+                        ...prev,
+                        [report_id]: [newRemarkObj, ...(prev[report_id] || [])]
+                    }));
+                }
+            } else {
+                message.error("Failed to save remarks");
+            }
+        } catch (error) {
+            console.error("Save remark error:", error);
+            message.error("Failed to save remarks to database");
+        } finally {
+            setLoading(false);
+        }
+    };
+
     const handleLastLabReportClick = async () => {
         try {
             setLoading(true);
@@ -1386,18 +1748,33 @@ const DoctorPrescriptionEntry = () => {
                 { patient_id }
             );
             const list = res.data.lab_test_report || [];
-            if (list.length > 0) {
-                const sorted = [...list].sort((a, b) => {
-                    const numA = parseInt(a.lab_report_id?.toString().replace(/\D/g, "")) || 0;
-                    const numB = parseInt(b.lab_report_id?.toString().replace(/\D/g, "")) || 0;
-                    return numB - numA;
-                });
-                window.open(`${PUBLIC_URL}/total_lab_print/${sorted[0].lab_report_id}`, '_blank');
-            } else {
-                message.warning("No lab test reports found for this patient");
+            setLabBills(list);
+
+            // Fetch remarks
+            const ids = list.map(item => item.lab_report_id).filter(Boolean);
+            if (ids.length > 0) {
+                try {
+                    const remarksRes = await axios.post(`${NODE_BASE_URL}/doctor/get_reports_remarks`, {
+                        report_ids: ids,
+                        report_type: 'lab'
+                    });
+                    const remarksMap = {};
+                    remarksRes.data.remarks.forEach(r => {
+                        if (!remarksMap[r.report_id]) {
+                            remarksMap[r.report_id] = [];
+                        }
+                        remarksMap[r.report_id].push(r);
+                    });
+                    setLabRemarks(remarksMap);
+                } catch (err) {
+                    console.error("Error fetching lab remarks:", err);
+                }
             }
+            setLabBillsModal(true);
         } catch (error) {
-            message.error("Failed to load lab reports");
+            console.error("Failed to load lab reports:", error);
+            setLabBills([]);
+            setLabBillsModal(true);
         } finally {
             setLoading(false);
         }
@@ -1413,7 +1790,7 @@ const DoctorPrescriptionEntry = () => {
             const list = res.data.bills_list || res.data.history || [];
             if (list.length > 0) {
                 const sorted = [...list].sort((a, b) => b.id - a.id);
-                handleViewBill(sorted[0].invoice_no, 1);
+                handleViewBill(sorted[0].id, 1);
             } else {
                 message.warning("No medicine bills found for this patient");
             }
@@ -1430,10 +1807,75 @@ const DoctorPrescriptionEntry = () => {
             const res = await axios.get(
                 `${NODE_BASE_URL}/doctor/patient_xray_list/${patient_id}`
             );
-            setXrayList(res.data.xray_list || []);
+            const list = res.data.xray_list || [];
+            setXrayList(list);
+
+            // Fetch remarks
+            const ids = list.map(item => item.charge_id).filter(Boolean);
+            if (ids.length > 0) {
+                try {
+                    const remarksRes = await axios.post(`${NODE_BASE_URL}/doctor/get_reports_remarks`, {
+                        report_ids: ids,
+                        report_type: 'xray'
+                    });
+                    const remarksMap = {};
+                    remarksRes.data.remarks.forEach(r => {
+                        if (!remarksMap[r.report_id]) {
+                            remarksMap[r.report_id] = [];
+                        }
+                        remarksMap[r.report_id].push(r);
+                    });
+                    setXrayRemarks(remarksMap);
+                } catch (err) {
+                    console.error("Error fetching xray remarks:", err);
+                }
+            }
+
             setXrayModal(true);
         } catch (error) {
-            message.error("Failed to load patient xray list");
+            console.error("Failed to load patient xray list:", error);
+            setXrayList([]);
+            setXrayModal(true);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const fetchScanReportsList = async () => {
+        try {
+            setLoading(true);
+            const res = await axios.get(
+                `${NODE_BASE_URL}/doctor/patient_scan_list/${patient_id}`
+            );
+            const list = res.data.scan_list || [];
+            setScanReportsList(list);
+
+            // Fetch remarks
+            const ids = list.map(item => item.scan_id).filter(Boolean);
+            if (ids.length > 0) {
+                try {
+                    const remarksRes = await axios.post(`${NODE_BASE_URL}/doctor/get_reports_remarks`, {
+                        report_ids: ids,
+                        report_type: 'scan'
+                    });
+                    const remarksMap = {};
+                    remarksRes.data.remarks.forEach(r => {
+                        if (!remarksMap[r.report_id]) {
+                            remarksMap[r.report_id] = [];
+                        }
+                        remarksMap[r.report_id].push(r);
+                    });
+                    setScanRemarks(remarksMap);
+                } catch (err) {
+                    console.error("Error fetching scan remarks:", err);
+                }
+            }
+
+            setScanReportsModal(true);
+        } catch (error) {
+            console.error("Failed to load patient scan list:", error);
+            setScanReportsList([]);
+            setScanReportsModal(true);
         } finally {
             setLoading(false);
         }
@@ -1455,6 +1897,109 @@ const DoctorPrescriptionEntry = () => {
         }
     };
 
+    const handleOutsideReportUpload = (file, type, descriptionOrRemarks, remarksOrCallback, clearRemarksCallback, clearDescriptionCallback) => {
+        if (!file) return;
+
+        if (file.size > 20 * 1024 * 1024) {
+            message.error("File size cannot exceed 20MB");
+            return;
+        }
+
+        let finalDescription = "";
+        let finalRemarks = "";
+        let onClearRemarks = null;
+        let onClearDescription = null;
+
+        if (typeof remarksOrCallback === 'function') {
+            // Old signature: handleOutsideReportUpload(file, type, remarks, clearRemarksCallback)
+            finalRemarks = descriptionOrRemarks;
+            onClearRemarks = remarksOrCallback;
+        } else {
+            // New signature: handleOutsideReportUpload(file, type, description, remarks, clearRemarksCallback, clearDescriptionCallback)
+            finalDescription = descriptionOrRemarks;
+            finalRemarks = remarksOrCallback;
+            onClearRemarks = clearRemarksCallback;
+            onClearDescription = clearDescriptionCallback;
+        }
+
+        const reader = new FileReader();
+        reader.onload = async (event) => {
+            const base64Data = event.target.result;
+            try {
+                setLoading(true);
+                const response = await axios.post(`${NODE_BASE_URL}/doctor/upload_report`, {
+                    fileData: base64Data,
+                    fileName: file.name,
+                    description: finalDescription,
+                    remarks: finalRemarks,
+                    patient_id: patient_id,
+                    visit_id: visit_id,
+                    doctor_id: doctorId,
+                    doctor_name: doctorName,
+                    document_type: type
+                });
+
+                if (response.data.success) {
+                    const newReport = {
+                        id: response.data.id,
+                        name: finalDescription || file.name,
+                        url: response.data.fileUrl,
+                        remarks: finalRemarks,
+                        document_type: type,
+                        uploadedAt: response.data.uploadedAt || new Date().toLocaleString()
+                    };
+                    setExternalReports(prev => [...prev, newReport]);
+                    if (onClearRemarks) onClearRemarks("");
+                    if (onClearDescription) onClearDescription("");
+                    message.success("Outside report uploaded successfully!");
+                }
+            } catch (error) {
+                console.error("Outside report upload failed:", error);
+                message.error("Failed to upload outside report");
+            } finally {
+                setLoading(false);
+            }
+        };
+        reader.readAsDataURL(file);
+    };
+
+    const handleSaveOutsideReportRemark = async (id, remarks) => {
+        try {
+            setLoading(true);
+            const res = await axios.post(`${NODE_BASE_URL}/doctor/update_report_remark`, {
+                id,
+                remarks
+            });
+            if (res.data.success) {
+                message.success("Remarks saved successfully");
+                setExternalReports(prev => prev.map(r => r.id === id ? { ...r, remarks } : r));
+            } else {
+                message.error("Failed to save remarks");
+            }
+        } catch (error) {
+            console.error("Save outside report remark error:", error);
+            message.error("Failed to save remarks to database");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const sortReportsByDate = (a, b) => {
+        const parseDate = (dateStr) => {
+            if (!dateStr) return new Date(0);
+            let m = moment(dateStr, [
+                "DD-MM-YYYY HH:mm:ss",
+                "DD-MM-YYYY hh:mm A",
+                "YYYY-MM-DD HH:mm:ss",
+                "DD-MM-YYYY",
+                "YYYY-MM-DD",
+                "YYYY-MM-DDTHH:mm:ss.sssZ"
+            ]);
+            return m.isValid() ? m.toDate() : new Date(dateStr);
+        };
+        return parseDate(b.date) - parseDate(a.date);
+    };
+
     const handleViewBill = (invoice_no, type) => {
         setBillData({ invoice_no, type });
         setShowModal(true);
@@ -1472,6 +2017,11 @@ const DoctorPrescriptionEntry = () => {
         ]);
         setSelectedLabTests([]);
         setAllergies([]);
+        setMedicalHistory([]);
+        setDismissedAllergies([]);
+        setDismissedHistory([]);
+        setDismissedNotifications([]);
+        setVitalsAlertDismissed(false);
         setNotesMedicines([]);
         setNotesDiagnostics([]);
         setExternalReports([]);
@@ -1655,7 +2205,7 @@ const DoctorPrescriptionEntry = () => {
                 grbs: values.grbs,
                 allergies: allergies,
                 allergy_notes: values.allergy_notes,
-                pmh: values.pmh,
+                pmh: JSON.stringify({ pmh_general: values.pmh_general || "", problem_list: medicalHistory }),
                 surgical: values.surgical,
                 family: values.family,
                 immunization: values.immunization,
@@ -1786,7 +2336,7 @@ const DoctorPrescriptionEntry = () => {
                 grbs: values.grbs,
                 allergies: allergies,
                 allergy_notes: values.allergy_notes,
-                pmh: values.pmh,
+                pmh: JSON.stringify({ pmh_general: values.pmh_general || "", problem_list: medicalHistory }),
                 surgical: values.surgical,
                 family: values.family,
                 immunization: values.immunization,
@@ -1864,7 +2414,7 @@ const DoctorPrescriptionEntry = () => {
                 doc.text("Clinical Findings (Vitals):", 10, yPos);
                 yPos += 6;
                 doc.setFont("helvetica", "normal");
-                
+
                 const vitalsParts = [];
                 if (values.bp_systolic || values.bp_diastolic) {
                     vitalsParts.push(`BP: ${values.bp_systolic || ""}/${values.bp_diastolic || ""} mmHg`);
@@ -1884,11 +2434,12 @@ const DoctorPrescriptionEntry = () => {
             // Allergies & Medical History
             const hasAllergies = Array.isArray(allergies) && allergies.length > 0;
             const hasAllergyNotes = values.allergy_notes && values.allergy_notes.trim() !== "";
-            const hasHistory = (values.pmh && values.pmh.trim() !== "") ||
-                               (values.surgical && values.surgical.trim() !== "") ||
-                               (values.family && values.family.trim() !== "") ||
-                               (values.immunization && values.immunization.trim() !== "") ||
-                               (values.menstrual && values.menstrual.trim() !== "");
+            const hasHistory = (medicalHistory && medicalHistory.length > 0) ||
+                (values.pmh_general && values.pmh_general.trim() !== "") ||
+                (values.surgical && values.surgical.trim() !== "") ||
+                (values.family && values.family.trim() !== "") ||
+                (values.immunization && values.immunization.trim() !== "") ||
+                (values.menstrual && values.menstrual.trim() !== "");
 
             if (hasAllergies || hasAllergyNotes || hasHistory) {
                 yPos = checkPageBreak(yPos, 15);
@@ -1913,8 +2464,18 @@ const DoctorPrescriptionEntry = () => {
                         yPos += 5;
                     });
                 }
-                if (values.pmh && values.pmh.trim() !== "") {
-                    const pmhLines = doc.splitTextToSize(`PMH: ${values.pmh}`, 175);
+                let pmhPrintParts = [];
+                if (values.pmh_general && values.pmh_general.trim() !== "") {
+                    pmhPrintParts.push(values.pmh_general.trim());
+                }
+                if (medicalHistory && medicalHistory.length > 0) {
+                    const listText = medicalHistory.map(item =>
+                        `${item.problem_type}${item.year && item.year !== "-" ? ` (${item.year})` : ""}${item.comments ? `: ${item.comments}` : ""}`
+                    ).join("; ");
+                    pmhPrintParts.push(listText);
+                }
+                if (pmhPrintParts.length > 0) {
+                    const pmhLines = doc.splitTextToSize(`PMH: ${pmhPrintParts.join("; ")}`, 175);
                     pmhLines.forEach(line => {
                         yPos = checkPageBreak(yPos, 5);
                         doc.text(line, 15, yPos);
@@ -1958,9 +2519,9 @@ const DoctorPrescriptionEntry = () => {
 
             // Social History
             const hasSocial = (values.smoking && values.smoking !== "None") ||
-                              (values.alcohol && values.alcohol !== "None") ||
-                              (values.tobacco && values.tobacco !== "None") ||
-                              (values.occupation && values.occupation.trim() !== "");
+                (values.alcohol && values.alcohol !== "None") ||
+                (values.tobacco && values.tobacco !== "None") ||
+                (values.occupation && values.occupation.trim() !== "");
             if (hasSocial) {
                 yPos = checkPageBreak(yPos, 15);
                 doc.setFont("helvetica", "bold");
@@ -1998,8 +2559,8 @@ const DoctorPrescriptionEntry = () => {
 
             // Clinical Examination & History
             const hasExam = (values.symptoms && values.symptoms.trim() !== "") ||
-                            (values.hopi && values.hopi.trim() !== "") ||
-                            (values.general_examination && values.general_examination.trim() !== "");
+                (values.hopi && values.hopi.trim() !== "") ||
+                (values.general_examination && values.general_examination.trim() !== "");
             if (includeSymptoms && hasExam) {
                 yPos = checkPageBreak(yPos, 15);
                 doc.setFont("helvetica", "bold");
@@ -2036,10 +2597,10 @@ const DoctorPrescriptionEntry = () => {
 
             // Systemic Examination
             const hasSystemic = (values.respiratory && values.respiratory.trim() !== "") ||
-                                (values.cvs && values.cvs.trim() !== "") ||
-                                (values.cns && values.cns.trim() !== "") ||
-                                (values.pa && values.pa.trim() !== "") ||
-                                (values.systemic_others && values.systemic_others.trim() !== "");
+                (values.cvs && values.cvs.trim() !== "") ||
+                (values.cns && values.cns.trim() !== "") ||
+                (values.pa && values.pa.trim() !== "") ||
+                (values.systemic_others && values.systemic_others.trim() !== "");
             if (includeSymptoms && hasSystemic) {
                 yPos = checkPageBreak(yPos, 15);
                 doc.setFont("helvetica", "bold");
@@ -2193,9 +2754,9 @@ const DoctorPrescriptionEntry = () => {
 
             // Advice & Plan
             const hasAdvice = (values.diet_advice && values.diet_advice.trim() !== "") ||
-                              (values.rest_advice && values.rest_advice.trim() !== "") ||
-                              (values.next_visit_date) ||
-                              (values.referral && values.referral.trim() !== "");
+                (values.rest_advice && values.rest_advice.trim() !== "") ||
+                (values.next_visit_date) ||
+                (values.referral && values.referral.trim() !== "");
             if (hasAdvice) {
                 yPos = checkPageBreak(yPos, 15);
                 doc.setFont("helvetica", "bold");
@@ -2395,12 +2956,38 @@ const DoctorPrescriptionEntry = () => {
                     });
                 }
                 if (record.pmh) {
-                    const pmhLines = doc.splitTextToSize(`PMH: ${record.pmh}`, 175);
-                    pmhLines.forEach(line => {
-                        yPos = checkPageBreak(yPos, 5);
-                        doc.text(line, 15, yPos);
-                        yPos += 5;
-                    });
+                    let pmhPrintParts = [];
+                    try {
+                        const parsedPmh = JSON.parse(record.pmh);
+                        if (parsedPmh && typeof parsedPmh === 'object' && !Array.isArray(parsedPmh)) {
+                            if (parsedPmh.pmh_general && parsedPmh.pmh_general.trim() !== "") {
+                                pmhPrintParts.push(parsedPmh.pmh_general.trim());
+                            }
+                            if (parsedPmh.problem_list && parsedPmh.problem_list.length > 0) {
+                                const listText = parsedPmh.problem_list.map(item =>
+                                    `${item.problem_type}${item.year && item.year !== "-" ? ` (${item.year})` : ""}${item.comments ? `: ${item.comments}` : ""}`
+                                ).join("; ");
+                                pmhPrintParts.push(listText);
+                            }
+                        } else if (Array.isArray(parsedPmh)) {
+                            const listText = parsedPmh.map(item =>
+                                `${item.problem_type}${item.year && item.year !== "-" ? ` (${item.year})` : ""}${item.comments ? `: ${item.comments}` : ""}`
+                            ).join("; ");
+                            pmhPrintParts.push(listText);
+                        } else {
+                            pmhPrintParts.push(record.pmh);
+                        }
+                    } catch (e) {
+                        pmhPrintParts.push(record.pmh);
+                    }
+                    if (pmhPrintParts.length > 0) {
+                        const pmhLines = doc.splitTextToSize(`PMH: ${pmhPrintParts.join("; ")}`, 175);
+                        pmhLines.forEach(line => {
+                            yPos = checkPageBreak(yPos, 5);
+                            doc.text(line, 15, yPos);
+                            yPos += 5;
+                        });
+                    }
                 }
                 if (record.surgical) {
                     const surgicalLines = doc.splitTextToSize(`Surgical History: ${record.surgical}`, 175);
@@ -2731,12 +3318,12 @@ const DoctorPrescriptionEntry = () => {
                 <div style={{ padding: "12px 0" }}>
                     <SectionCard title="Visit Information" color={COLORS.visit} icon="📅">
                         <Row gutter={[16, 16]}>
-                            <Col xs={24} sm={12} md={6}>
+                            <Col xs={24} sm={12} md={5}>
                                 <Form.Item label="Visit Time" name="visit_time">
                                     <Input type="time" className="nav-input" id="visit_time" disabled />
                                 </Form.Item>
                             </Col>
-                            <Col xs={24} sm={12} md={6}>
+                            <Col xs={24} sm={12} md={5}>
                                 <Form.Item label="Visit Type" name="visit_type">
                                     <Select className="nav-input" placeholder="Select visit type" id="visit_type">
                                         {patientCategory?.map((department) => (
@@ -2758,28 +3345,46 @@ const DoctorPrescriptionEntry = () => {
                                     </Select>
                                 </Form.Item>
                             </Col>
-                            <Col xs={24} sm={12} md={6}>
-                                <Form.Item label="Referring Doctor" name="referring_doctor">
-                                    {/* <Input placeholder="Dr. Name / Self / Walk-in" className="nav-input" id="referring_doctor" /> */}
-                                    <Select
-                                        placeholder="Select a referring doctor"
-                                        allowClear
-                                        className="nav-input"
-                                        id="referring_doctor"
-                                        showSearch
-                                        filterOption={(input, option) =>
-                                            (option.children || '').toLowerCase().includes(input.toLowerCase())
-                                        }
-                                        style={{ width: '100%' }}
+                            <Col xs={24} sm={24} md={8}>
+                                <div style={{ display: 'flex', gap: '4px', alignItems: 'flex-end', width: '100%' }}>
+                                    <Form.Item
+                                        label="Referring Doctor"
+                                        name="referring_doctor"
+                                        style={{ flex: 1, marginBottom: 0 }}
                                     >
-                                        <Option value="">Self / Walk-in</Option>
-                                        {referringDoctors.map((doctor) => (
-                                            <Option key={doctor.id} value={doctor.name}>
-                                                {doctor.name}
-                                            </Option>
-                                        ))}
-                                    </Select>
-                                </Form.Item>
+                                        <Select
+                                            placeholder="Select a referring doctor"
+                                            allowClear
+                                            className="nav-input"
+                                            id="referring_doctor"
+                                            showSearch
+                                            filterOption={(input, option) =>
+                                                (option.children || '').toLowerCase().includes(input.toLowerCase())
+                                            }
+                                            style={{ width: '100%' }}
+                                        >
+                                            <Option value="">Self / Walk-in</Option>
+                                            {referringDoctors.map((doctor) => (
+                                                <Option key={doctor.id} value={doctor.name}>
+                                                    {doctor.name}
+                                                </Option>
+                                            ))}
+                                        </Select>
+                                    </Form.Item>
+                                    <Button
+                                        type="primary"
+                                        onClick={handleUpdateDoctor}
+                                        style={{ flexShrink: 0 }}
+                                    >
+                                        Update
+                                    </Button>
+                                    <Button
+                                        icon={<HistoryOutlined />}
+                                        onClick={handleShowDoctorHistory}
+                                        style={{ flexShrink: 0 }}
+                                        title="View history"
+                                    />
+                                </div>
                             </Col>
                         </Row>
                         <Row gutter={[16, 16]}>
@@ -2944,7 +3549,7 @@ const DoctorPrescriptionEntry = () => {
                                             if (!r.grbs) return "-";
                                             const val = parseFloat(r.grbs);
                                             if (isNaN(val)) return r.grbs;
-                                            
+
                                             let color = "inherit";
                                             let fontWeight = "normal";
                                             if (val < 70 || val > 200) {
@@ -3172,11 +3777,88 @@ const DoctorPrescriptionEntry = () => {
                     <SectionCard title="Medical History" color={COLORS.history} icon="📂">
                         <Row gutter={[16, 16]}>
                             <Col span={24}>
-                                <Form.Item label="Past Medical History (PMH)" name="pmh">
-                                    <TextArea rows={3} placeholder="Diabetes, Hypertension, Asthma, Prior hospitalisations..." className="nav-input" id="pmh" />
+                                <Form.Item label="Past Medical History (PMH) -- old" name="pmh_general">
+                                    <TextArea rows={3} placeholder="Diabetes, Hypertension, Asthma, Prior hospitalisations..." className="nav-input" id="pmh_general" />
                                 </Form.Item>
                             </Col>
                         </Row>
+                        <div style={{ marginBottom: "20px", padding: "12px", background: "#f9f9f9", borderRadius: "6px", border: "1px solid #e8e8e8" }}>
+                            <Row gutter={[16, 16]} align="bottom">
+                                <Col xs={24} sm={10}>
+                                    <span style={{ fontWeight: 600, display: "block", marginBottom: "8px", color: "#333" }}>Past Medical History (PMH)</span>
+                                    <Select
+                                        style={{ width: "100%" }}
+                                        placeholder="Past Medical History (PMH)"
+                                        value={newProblemType}
+                                        onChange={(val) => setNewProblemType(val)}
+                                        showSearch
+                                        filterOption={(input, option) =>
+                                            (option?.children || '').toLowerCase().includes(input.toLowerCase())
+                                        }
+                                    >
+                                        {(problemTypes.length > 0 ? problemTypes : defaultProblemTypes).map((type) => (
+                                            <Option key={type.value} value={type.value}>
+                                                {type.label}
+                                            </Option>
+                                        ))}
+                                    </Select>
+                                </Col>
+                                <Col xs={24} sm={8}>
+                                    <span style={{ fontWeight: 600, display: "block", marginBottom: "8px", color: "#333" }}>Diagnosis Year / Duration</span>
+                                    <Input
+                                        placeholder="e.g. 2018 or 3 Years"
+                                        value={newProblemYear}
+                                        onChange={(e) => setNewProblemYear(e.target.value)}
+                                    />
+                                </Col>
+                                <Col xs={24} sm={6}>
+                                    <Button
+                                        type="primary"
+                                        style={{ width: "100%", background: "#0D6E8A", borderColor: "#0D6E8A" }}
+                                        icon={<PlusOutlined />}
+                                        onClick={handleAddMedicalHistory}
+                                    >
+                                        Add Problem
+                                    </Button>
+                                </Col>
+                            </Row>
+                        </div>
+
+                        {medicalHistory.length > 0 ? (
+                            medicalHistory.map((item, index) => (
+                                <div key={index} style={{ marginBottom: "15px", padding: "12px", border: "1px solid #e8e8e8", borderRadius: "6px", background: "#ffffff" }}>
+                                    <Row gutter={[16, 16]} align="middle">
+                                        <Col xs={18} sm={20}>
+                                            <span style={{ fontSize: "14px", fontWeight: "bold", color: "#0D6E8A" }}>
+                                                🩺 {item.problem_type}
+                                                {item.year && item.year !== "-" && <span style={{ color: "#777", fontWeight: "normal", marginLeft: "8px" }}>({item.year})</span>}
+                                            </span>
+                                        </Col>
+                                        <Col xs={6} sm={4} style={{ textAlign: "right" }}>
+                                            <Button
+                                                type="text"
+                                                danger
+                                                icon={<DeleteOutlined />}
+                                                onClick={() => handleRemoveMedicalHistory(index)}
+                                            />
+                                        </Col>
+                                        <Col span={24} style={{ marginTop: "4px" }}>
+                                            <TextArea
+                                                rows={2}
+                                                placeholder={`Enter details or notes for ${item.problem_type}...`}
+                                                value={item.comments || ""}
+                                                onChange={(e) => handleUpdateComments(index, e.target.value)}
+                                                className="nav-input"
+                                            />
+                                        </Col>
+                                    </Row>
+                                </div>
+                            ))
+                        ) : (
+                            <div style={{ textAlign: "center", padding: "20px", color: "#999", fontStyle: "italic" }}>
+                                No medical history items added. Select a problem type above to add.
+                            </div>
+                        )}
                         <Row gutter={[16, 16]}>
                             <Col xs={24} sm={12}>
                                 <Form.Item label="Surgical History" name="surgical">
@@ -3251,17 +3933,17 @@ const DoctorPrescriptionEntry = () => {
                         </Row>
                     </SectionCard>
                     <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end", marginTop: "20px" }}>
-                        <Button 
-                            danger 
-                            onClick={handleDeletePastHistory} 
+                        <Button
+                            danger
+                            onClick={handleDeletePastHistory}
                             loading={loading}
                         >
                             Delete History
                         </Button>
-                        <Button 
-                            type="primary" 
-                            style={{ background: "#4527A0", borderColor: "#4527A0" }} 
-                            onClick={handleSavePastHistory} 
+                        <Button
+                            type="primary"
+                            style={{ background: "#4527A0", borderColor: "#4527A0" }}
+                            onClick={handleSavePastHistory}
                             loading={loading}
                         >
                             Save History
@@ -3280,16 +3962,39 @@ const DoctorPrescriptionEntry = () => {
                     {/* Upload External Reports Section (moved here as the top card) */}
                     <SectionCard title="Upload External Reports" color={COLORS.clinical} icon="📁">
                         <Row gutter={[16, 16]} style={{ marginBottom: "20px" }}>
-                            <Col xs={24} sm={16} md={18}>
-                                <Form.Item label="File Remarks / Description">
+                            <Col xs={24} sm={6} md={6}>
+                                <Form.Item label="File Description">
                                     <Input
-                                        placeholder="Enter remarks or description for this document (e.g. Lab report, X-Ray copy, etc.)"
+                                        placeholder="Enter description (e.g. doctors report)"
+                                        value={uploadDescription}
+                                        onChange={(e) => setUploadDescription(e.target.value)}
+                                    />
+                                </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={6} md={6}>
+                                <Form.Item label="File Remarks">
+                                    <Input
+                                        placeholder="Enter remarks"
                                         value={uploadRemarks}
                                         onChange={(e) => setUploadRemarks(e.target.value)}
                                     />
                                 </Form.Item>
                             </Col>
-                            <Col xs={24} sm={8} md={6} style={{ display: "flex", alignItems: "flex-end", paddingBottom: "24px" }}>
+                            <Col xs={24} sm={6} md={6}>
+                                <Form.Item label="Category">
+                                    <Select
+                                        value={uploadCategory}
+                                        onChange={(value) => setUploadCategory(value)}
+                                        style={{ width: "100%" }}
+                                    >
+                                        <Option value="general">General</Option>
+                                        <Option value="lab">Lab Report</Option>
+                                        <Option value="xray">X-Ray Report</Option>
+                                        <Option value="scan">Scan Report</Option>
+                                    </Select>
+                                </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={6} md={6} style={{ display: "flex", alignItems: "flex-end", paddingBottom: "24px" }}>
                                 <input
                                     type="file"
                                     accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
@@ -3326,9 +4031,10 @@ const DoctorPrescriptionEntry = () => {
                                     <thead>
                                         <tr style={{ background: "#f5f5f5" }}>
                                             <th style={{ padding: "8px", border: "1px solid #ddd" }}>Report Name</th>
+                                            <th style={{ padding: "8px", border: "1px solid #ddd" }}>Category</th>
                                             <th style={{ padding: "8px", border: "1px solid #ddd" }}>Remarks</th>
-                                            <th style={{ padding: "8px", border: "1px solid #ddd", width: "25%" }}>Uploaded At</th>
-                                            <th style={{ padding: "8px", border: "1px solid #ddd", width: "20%", textAlign: "center" }}>Actions</th>
+                                            <th style={{ padding: "8px", border: "1px solid #ddd", width: "20%" }}>Uploaded At</th>
+                                            <th style={{ padding: "8px", border: "1px solid #ddd", width: "15%", textAlign: "center" }}>Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -3343,6 +4049,11 @@ const DoctorPrescriptionEntry = () => {
                                                     >
                                                         📄 {report.name}
                                                     </a>
+                                                </td>
+                                                <td style={{ padding: "8px", border: "1px solid #ddd" }}>
+                                                    <Tag color={report.document_type === 'lab' ? 'blue' : report.document_type === 'xray' ? 'purple' : report.document_type === 'scan' ? 'green' : 'orange'}>
+                                                        {(report.document_type || 'general').toUpperCase()}
+                                                    </Tag>
                                                 </td>
                                                 <td style={{ padding: "8px", border: "1px solid #ddd", color: "#262626" }}>
                                                     {report.remarks || "-"}
@@ -3545,45 +4256,95 @@ const DoctorPrescriptionEntry = () => {
                             </div>
 
                             <div style={{ marginTop: "15px" }}>
-                                <h5 style={{ fontWeight: "600", marginBottom: "10px", color: "#1890ff" }}>Active Patient Alerts</h5>
-                                {notifications.length === 0 && allergies.length === 0 ? (
-                                    <span style={{ fontStyle: "italic", color: "#8c8c8c", fontSize: "13px" }}>No active alerts set for this patient.</span>
-                                ) : (
-                                    <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                                        {/* Patient Allergies styled as alert cards */}
-                                        {allergies.map((allergy, idx) => (
-                                            <div key={`allergy-alert-${idx}`} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#fff1f0", padding: "8px 12px", borderRadius: "6px", border: "1px solid #ffa39e" }}>
-                                                <span style={{ fontSize: "13px", color: "#cf1322", fontWeight: "bold" }}>
-                                                    ⚠️ ALLERGY: {allergy} {form.getFieldValue("allergy_notes") ? `(${form.getFieldValue("allergy_notes")})` : ""}
-                                                </span>
-                                                <span style={{ fontSize: "11px", color: "#f5222d", fontWeight: "bold", textTransform: "uppercase" }}>Critical Allergy</span>
-                                            </div>
-                                        ))}
+                                {(() => {
+                                    const latestVital = vitalsList.length > 0 ? vitalsList[0] : null;
+                                    const vitalsWarnings = latestVital ? getAbnormalVitalsWarnings(latestVital) : [];
 
-                                        {notifications.map(notif => (
-                                            <div key={notif.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#f5f5f5", padding: "8px 12px", borderRadius: "6px", border: "1px solid #d9d9d9" }}>
-                                                <span style={{ fontSize: "13px", color: "#333", fontWeight: "500" }}>{notif.message}</span>
-                                                <Button
-                                                    type="text"
-                                                    danger
-                                                    size="small"
-                                                    onClick={async () => {
-                                                        try {
-                                                            await axios.post(`${NODE_BASE_URL}/doctor/close_notification/${notif.id}`);
-                                                            message.success("Alert removed permanently.");
-                                                            fetchPatientNotifications();
-                                                        } catch (err) {
-                                                            console.error("Failed to delete notification:", err);
-                                                            message.error("Failed to remove alert.");
-                                                        }
-                                                    }}
-                                                >
-                                                    Remove
-                                                </Button>
+                                    // Control banners clear/restore buttons in this block:
+                                    const hasAnyActive = (allergies.filter(a => !dismissedAllergies.includes(a)).length > 0 ||
+                                        medicalHistory.filter(h => !dismissedHistory.includes(h.problem_type)).length > 0 ||
+                                        notifications.filter(n => !dismissedNotifications.includes(n.id)).length > 0 ||
+                                        (vitalsWarnings.length > 0 && !vitalsAlertDismissed));
+                                    const hasAnyDismissed = (dismissedAllergies.length > 0 ||
+                                        dismissedHistory.length > 0 ||
+                                        dismissedNotifications.length > 0 ||
+                                        (vitalsWarnings.length > 0 && vitalsAlertDismissed));
+
+                                    // Display list on the board card (only show notifications/alerts entered in this card):
+                                    const showNotifs = notifications;
+                                    const hasAnyBoardAlert = showNotifs.length > 0;
+
+                                    return (
+                                        <>
+                                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+                                                <h5 style={{ fontWeight: "600", margin: 0, color: "#1890ff" }}>Active Patient Alerts</h5>
+                                                <div style={{ display: "flex", gap: "8px" }}>
+                                                    {hasAnyActive && (
+                                                        <Button
+                                                            size="small"
+                                                            type="primary"
+                                                            danger
+                                                            onClick={() => {
+                                                                setDismissedAllergies([...allergies]);
+                                                                setDismissedHistory(medicalHistory.map(h => h.problem_type));
+                                                                setDismissedNotifications(notifications.map(n => n.id));
+                                                                setVitalsAlertDismissed(true);
+                                                                message.success("All alerts cleared.");
+                                                            }}
+                                                            style={{ fontSize: "11px", fontWeight: "bold" }}
+                                                        >
+                                                            Clear All Alerts
+                                                        </Button>
+                                                    )}
+                                                    {hasAnyDismissed && (
+                                                        <Button
+                                                            size="small"
+                                                            onClick={() => {
+                                                                setDismissedAllergies([]);
+                                                                setDismissedHistory([]);
+                                                                setDismissedNotifications([]);
+                                                                setVitalsAlertDismissed(false);
+                                                                message.success("All alerts restored.");
+                                                            }}
+                                                            style={{ fontSize: "11px", fontWeight: "bold" }}
+                                                        >
+                                                            Restore Alerts
+                                                        </Button>
+                                                    )}
+                                                </div>
                                             </div>
-                                        ))}
-                                    </div>
-                                )}
+
+                                            {!hasAnyBoardAlert ? (
+                                                <span style={{ fontStyle: "italic", color: "#8c8c8c", fontSize: "13px" }}>No active alerts set for this patient.</span>
+                                            ) : (
+                                                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                                                    {showNotifs.map(notif => (
+                                                        <div key={notif.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#f5f5f5", padding: "8px 12px", borderRadius: "6px", border: "1px solid #d9d9d9" }}>
+                                                            <span style={{ fontSize: "13px", color: "#333", fontWeight: "500" }}>{notif.message}</span>
+                                                            <Button
+                                                                type="text"
+                                                                danger
+                                                                size="small"
+                                                                onClick={async () => {
+                                                                    try {
+                                                                        await axios.post(`${NODE_BASE_URL}/doctor/close_notification/${notif.id}`);
+                                                                        message.success("Alert removed permanently.");
+                                                                        fetchPatientNotifications();
+                                                                    } catch (err) {
+                                                                        console.error("Failed to delete notification:", err);
+                                                                        message.error("Failed to remove alert.");
+                                                                    }
+                                                                }}
+                                                            >
+                                                                Remove
+                                                            </Button>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </>
+                                    );
+                                })()}
                             </div>
                         </div>
                     </SectionCard>
@@ -4158,7 +4919,23 @@ const DoctorPrescriptionEntry = () => {
                     flex-direction: column;
                     gap: 10px;
                     max-width: 350px;
-                    pointer-events: none;
+                    max-height: calc(100vh - 40px);
+                    overflow-y: auto;
+                    padding-right: 6px;
+                    pointer-events: auto;
+                }
+                .top-right-notifications::-webkit-scrollbar {
+                    width: 6px;
+                }
+                .top-right-notifications::-webkit-scrollbar-track {
+                    background: transparent;
+                }
+                .top-right-notifications::-webkit-scrollbar-thumb {
+                    background: rgba(0, 0, 0, 0.2);
+                    border-radius: 4px;
+                }
+                .top-right-notifications::-webkit-scrollbar-thumb:hover {
+                    background: rgba(0, 0, 0, 0.4);
                 }
                 .small-notification-card {
                     pointer-events: auto;
@@ -4203,6 +4980,56 @@ const DoctorPrescriptionEntry = () => {
 
             {/* Custom Top-Right Notifications Portal */}
             <div className="top-right-notifications">
+                {/* Clear All button at the top of portal if any alerts are active */}
+                {(allergies.filter(a => !dismissedAllergies.includes(a)).length > 0 ||
+                    medicalHistory.filter(h => !dismissedHistory.includes(h.problem_type)).length > 0 ||
+                    notifications.filter(n => !dismissedNotifications.includes(n.id)).length > 0 ||
+                    (vitalsList.length > 0 && getAbnormalVitalsWarnings(vitalsList[0]).length > 0 && !vitalsAlertDismissed)) && (
+                        <div style={{ pointerEvents: "auto", textAlign: "right" }}>
+                            <Button
+                                size="small"
+                                type="primary"
+                                danger
+                                onClick={() => {
+                                    setDismissedAllergies([...allergies]);
+                                    setDismissedHistory(medicalHistory.map(h => h.problem_type));
+                                    setDismissedNotifications(notifications.map(n => n.id));
+                                    setVitalsAlertDismissed(true);
+                                    message.success("All alerts cleared.");
+                                }}
+                                style={{ borderRadius: "4px", fontSize: "11px", fontWeight: "bold", boxShadow: "0 2px 6px rgba(0,0,0,0.15)" }}
+                            >
+                                Clear All Alerts
+                            </Button>
+                        </div>
+                    )}
+
+                {/* Restore Alerts button at the top of portal if alerts are dismissed and portal is empty */}
+                {(allergies.filter(a => !dismissedAllergies.includes(a)).length === 0 &&
+                    medicalHistory.filter(h => !dismissedHistory.includes(h.problem_type)).length === 0 &&
+                    notifications.filter(n => !dismissedNotifications.includes(n.id)).length === 0 &&
+                    !(vitalsList.length > 0 && getAbnormalVitalsWarnings(vitalsList[0]).length > 0 && !vitalsAlertDismissed) &&
+                    (dismissedAllergies.length > 0 ||
+                        dismissedHistory.length > 0 ||
+                        dismissedNotifications.length > 0 ||
+                        (vitalsList.length > 0 && getAbnormalVitalsWarnings(vitalsList[0]).length > 0 && vitalsAlertDismissed))) && (
+                        <div style={{ pointerEvents: "auto", textAlign: "right" }}>
+                            <Button
+                                size="small"
+                                onClick={() => {
+                                    setDismissedAllergies([]);
+                                    setDismissedHistory([]);
+                                    setDismissedNotifications([]);
+                                    setVitalsAlertDismissed(false);
+                                    message.success("All alerts restored.");
+                                }}
+                                style={{ borderRadius: "4px", fontSize: "11px", fontWeight: "bold", boxShadow: "0 2px 6px rgba(0,0,0,0.15)" }}
+                            >
+                                Restore Alerts
+                            </Button>
+                        </div>
+                    )}
+
                 {/* Allergy Alerts in Alert Board style */}
                 {allergies
                     .filter(allergy => !dismissedAllergies.includes(allergy))
@@ -4223,6 +5050,29 @@ const DoctorPrescriptionEntry = () => {
                             <p style={{ margin: 0, fontSize: "13px", color: "#333", fontWeight: "500" }}>
                                 Patient has allergy: <strong>{allergy}</strong>
                                 {form.getFieldValue("allergy_notes") ? <span style={{ fontSize: "12px", display: "block", marginTop: "4px", color: "#555" }}>Notes: {form.getFieldValue("allergy_notes")}</span> : ""}
+                            </p>
+                        </div>
+                    ))}
+
+                {/* Medical History Alerts in Alert Board style */}
+                {medicalHistory
+                    .filter(item => !dismissedHistory.includes(item.problem_type))
+                    .map((item, idx) => (
+                        <div key={`history-portal-${idx}`} className="small-notification-card" style={{ borderLeft: "5px solid #1890ff", background: "#e6f7ff" }}>
+                            <button
+                                className="close-btn"
+                                onClick={() => {
+                                    setDismissedHistory([...dismissedHistory, item.problem_type]);
+                                    message.success("Medical History alert dismissed.");
+                                }}
+                            >
+                                ✕
+                            </button>
+                            <div style={{ fontWeight: "bold", fontSize: "14px", color: "#0050b3", marginBottom: "4px" }}>
+                                🩺 Medical History Alert
+                            </div>
+                            <p style={{ margin: 0, fontSize: "13px", color: "#333", fontWeight: "500" }}>
+                                Past History of: <strong>{item.problem_type}</strong> (Diagnosis Year: {item.year})
                             </p>
                         </div>
                     ))}
@@ -4294,21 +5144,6 @@ const DoctorPrescriptionEntry = () => {
                 title={<h4 style={{ color: "#b01c01ff", margin: 0 }}>Patient Information</h4>}
                 extra={
                     <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-                        <Button type="primary" onClick={handleLastLabReportClick}>
-                            Lab Test Report
-                        </Button>
-                        <Button type="primary" onClick={handleLastMedicineBillClick}>
-                            Medicines Bills List
-                        </Button>
-                        <Button type="primary" onClick={fetchXrayList}>
-                            Xray Report
-                        </Button>
-                        <Button icon={<ReloadOutlined />} onClick={handleRefreshForm} title="Shortcut: Alt + C">
-                            Clear Form (Alt+C)
-                        </Button>
-                        <Button type="primary" icon={<HistoryOutlined />} onClick={() => { fetchPreviousHistory(); fetchMedicinesBills(); labBillList(); }} title="Shortcut: Alt + H">
-                            Previous History (Alt+H)
-                        </Button>
                         <Button
                             type="primary"
                             style={{ background: "#52c41a", borderColor: "#52c41a" }}
@@ -4316,6 +5151,24 @@ const DoctorPrescriptionEntry = () => {
                             onClick={() => setUploadedFilesModalOpen(true)}
                         >
                             Uploaded Files ({externalReports.length})
+                        </Button>
+                        <Button type="primary" onClick={handleLastLabReportClick}>
+                            Lab Test Report
+                        </Button>
+                        <Button type="primary" onClick={fetchXrayList}>
+                            Xray Report
+                        </Button>
+                        <Button type="primary" onClick={fetchScanReportsList}>
+                            Scan Report
+                        </Button>
+                        <Button type="primary" onClick={handleLastMedicineBillClick}>
+                            Medicines Bills List
+                        </Button>
+                        <Button icon={<ReloadOutlined />} onClick={handleRefreshForm} title="Clear Form (Alt+C)">
+
+                        </Button>
+                        <Button type="primary" icon={<HistoryOutlined />} onClick={() => { fetchPreviousHistory(); fetchMedicinesBills(); labBillList(); }} title="Previous History (Alt+H)">
+
                         </Button>
                     </div>
                 }
@@ -4382,6 +5235,56 @@ const DoctorPrescriptionEntry = () => {
                 </Row>
             </Form>
 
+            {/* Doctor Change History Modal */}
+            <Modal
+                title="Doctor Assignment Change History"
+                open={doctorHistoryModalVisible}
+                onCancel={() => setDoctorHistoryModalVisible(false)}
+                footer={[
+                    <Button key="close" onClick={() => setDoctorHistoryModalVisible(false)}>
+                        Close
+                    </Button>
+                ]}
+                width={800}
+            >
+                <AntTable
+                    dataSource={doctorHistory}
+                    rowKey="id"
+                    loading={doctorHistoryLoading}
+                    pagination={{ pageSize: 5 }}
+                    size="small"
+                    bordered
+                >
+                    <AntTable.Column
+                        title="Visit ID"
+                        dataIndex="visit_id"
+                        key="visit_id"
+                    />
+                    <AntTable.Column
+                        title="Old Doctor"
+                        dataIndex="old_doctor_name"
+                        key="old_doctor_name"
+                        render={(text) => text || "N/A"}
+                    />
+                    <AntTable.Column
+                        title="New Doctor"
+                        dataIndex="new_doctor_name"
+                        key="new_doctor_name"
+                    />
+                    <AntTable.Column
+                        title="Changed By"
+                        dataIndex="changed_by"
+                        key="changed_by"
+                    />
+                    <AntTable.Column
+                        title="Changed At"
+                        dataIndex="changed_at"
+                        key="changed_at"
+                        render={(val) => val ? moment(val).format("YYYY-MM-DD HH:mm:ss") : "N/A"}
+                    />
+                </AntTable>
+            </Modal>
+
             {/* Previous History Modal */}
             <Modal
                 title={
@@ -4427,6 +5330,12 @@ const DoctorPrescriptionEntry = () => {
                                 </div>
                             );
                         }}
+                    />
+                    <AntTable.Column
+                        title="Doctor Name"
+                        dataIndex="doctor_name"
+                        key="doctor_name"
+                        render={(text) => text || "N/A"}
                     />
                     <AntTable.Column
                         title="Action"
@@ -4512,7 +5421,31 @@ const DoctorPrescriptionEntry = () => {
                                         <div><strong>Reaction Details:</strong> {selectedRecord.allergy_notes}</div>
                                     )}
                                     {selectedRecord.pmh && (
-                                        <div><strong>Past Medical History:</strong> {selectedRecord.pmh}</div>
+                                        <div>
+                                            <strong>Past Medical History:</strong> {(() => {
+                                                try {
+                                                    const parsed = JSON.parse(selectedRecord.pmh);
+                                                    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                                                        let parts = [];
+                                                        if (parsed.pmh_general && parsed.pmh_general.trim() !== "") {
+                                                            parts.push(parsed.pmh_general.trim());
+                                                        }
+                                                        if (parsed.problem_list && parsed.problem_list.length > 0) {
+                                                            const listText = parsed.problem_list.map(item =>
+                                                                `${item.problem_type}${item.year && item.year !== "-" ? ` (${item.year})` : ""}${item.comments ? `: ${item.comments}` : ""}`
+                                                            ).join("; ");
+                                                            parts.push(listText);
+                                                        }
+                                                        return parts.join("; ");
+                                                    } else if (Array.isArray(parsed)) {
+                                                        return parsed.map(item =>
+                                                            `${item.problem_type}${item.year && item.year !== "-" ? ` (${item.year})` : ""}${item.comments ? `: ${item.comments}` : ""}`
+                                                        ).join("; ");
+                                                    }
+                                                } catch (e) { }
+                                                return selectedRecord.pmh;
+                                            })()}
+                                        </div>
                                     )}
                                     {selectedRecord.surgical && (
                                         <div><strong>Surgical History:</strong> {selectedRecord.surgical}</div>
@@ -4741,45 +5674,264 @@ const DoctorPrescriptionEntry = () => {
                 footer={null}
                 width={1000}
             >
-                <AntTable
-                    dataSource={labBills}
-                    rowKey="lab_report_id"
-                    pagination={false}
-                >
-                    <AntTable.Column title="Sno" render={(_, __, index) => index + 1} />
-                    <AntTable.Column title="Patient Id" dataIndex="patient_id" />
-                    <AntTable.Column title="Patient Name" dataIndex="name" />
-                    <AntTable.Column title="Patient Mobile" dataIndex="phone" />
-                    <AntTable.Column title="Patient Visit Id" dataIndex="visit_id" />
-                    <AntTable.Column title="Lab Report Id" dataIndex="lab_report_id" />
-                    <AntTable.Column
-                        title="Action"
-                        render={(_, record) => (
-                            <div>
+                {/* <div style={{ marginBottom: "20px", background: "#f5f5f5", padding: "15px", borderRadius: "6px" }}>
+                    <h5 style={{ fontWeight: "bold", marginBottom: "10px", color: "#1890ff" }}>Upload Outside Lab Report</h5>
+                    <Row gutter={[16, 16]}>
+                        <Col xs={24} sm={8} md={9}>
+                            <Form.Item label="Report Description" style={{ marginBottom: 0 }}>
+                                <Input
+                                    placeholder="Enter description for this report"
+                                    value={labUploadDescription}
+                                    onChange={(e) => setLabUploadDescription(e.target.value)}
+                                />
+                            </Form.Item>
+                        </Col>
+                        <Col xs={24} sm={8} md={9}>
+                            <Form.Item label="Report Remarks" style={{ marginBottom: 0 }}>
+                                <Input
+                                    placeholder="Enter remarks for this report"
+                                    value={labUploadRemarks}
+                                    onChange={(e) => setLabUploadRemarks(e.target.value)}
+                                />
+                            </Form.Item>
+                        </Col>
+                        <Col xs={24} sm={8} md={6} style={{ display: "flex", alignItems: "flex-end" }}>
+                            <input
+                                type="file"
+                                accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+                                onChange={(e) => {
+                                    const file = e.target.files[0];
+                                    if (file) {
+                                        handleOutsideReportUpload(file, 'lab', labUploadDescription, labUploadRemarks, setLabUploadRemarks, setLabUploadDescription);
+                                    }
+                                }}
+                                style={{ display: "none" }}
+                                id="modal-lab-report-upload-input"
+                            />
+                            <label htmlFor="modal-lab-report-upload-input" style={{ width: "100%", marginBottom: 0 }}>
                                 <Button
                                     type="primary"
-                                    size="small"
-                                    style={{ backgroundColor: '#20c997', borderColor: '#20c997', marginRight: '8px' }}
-                                    onClick={() => {
-                                        window.open(`${PUBLIC_URL}/total_lab_print/${record.lab_report_id}`, '_blank');
-                                    }}
+                                    icon={<UploadOutlined />}
+                                    onClick={() => document.getElementById("modal-lab-report-upload-input").click()}
+                                    style={{ background: "#1890ff", borderColor: "#1890ff", width: "100%" }}
+                                    loading={loading}
                                 >
-                                    view lab report
+                                    Upload Lab Report
                                 </Button>
-                                <Button
-                                    type="primary"
-                                    size="small"
-                                    style={{ backgroundColor: '#20c997', borderColor: '#20c997' }}
-                                    onClick={() => {
-                                        window.open(`${PUBLIC_URL}/demo_print/${record.lab_report_id}`, '_blank');
-                                    }}
-                                >
-                                    view demo report
-                                </Button>
-                            </div>
-                        )}
-                    />
-                </AntTable>
+                            </label>
+                        </Col>
+                    </Row>
+                    <span style={{ display: "block", marginTop: "8px", color: "#8c8c8c", fontSize: "12px" }}>
+                        * Supports PDF, Images, Word (Max 20MB). Enter description and remarks first, then select the file to upload.
+                    </span>
+                </div> */}
+
+                {(() => {
+                    const combinedLabReports = [
+                        ...labBills.map(item => ({
+                            key: `internal_${item.lab_report_id}`,
+                            id: item.lab_report_id,
+                            date: item.created_at || "",
+                            particulars: item.particulars || "Lab Test Report",
+                            isExternal: false,
+                            remarksKey: item.lab_report_id,
+                            rawItem: item
+                        })),
+                        ...externalReports.filter(r => r.document_type === 'lab').map(r => ({
+                            key: `external_${r.id}`,
+                            id: r.id,
+                            date: r.uploadedAt || "",
+                            particulars: r.name || "External Lab Report",
+                            isExternal: true,
+                            remarksKey: r.id,
+                            url: r.url,
+                            remarks: r.remarks,
+                            rawItem: r
+                        }))
+                    ].sort(sortReportsByDate);
+
+                    return (
+                        <AntTable
+                            dataSource={combinedLabReports}
+                            rowKey="key"
+                            pagination={{ pageSize: 10 }}
+                            expandable={{
+                                expandedRowRender: (record) => {
+                                    if (record.isExternal) return null;
+                                    return (
+                                        <div style={{ margin: "10px 0", padding: "10px", background: "#f9f9f9", borderRadius: "4px", border: "1px solid #e8e8e8" }}>
+                                            <h5 style={{ fontWeight: "bold", marginBottom: "8px", color: "#1890ff" }}>Report Details for Lab Report ID: {record.id}</h5>
+                                            <LabDetailsTable reportId={record.id} />
+                                        </div>
+                                    );
+                                },
+                                rowExpandable: (record) => !record.isExternal && !!record.id,
+                            }}
+                        >
+                            <AntTable.Column
+                                title="DATE"
+                                render={(_, record) => {
+                                    const parsedDate = record.date;
+                                    if (!parsedDate) return "-";
+                                    let m = moment(parsedDate, [
+                                        "DD-MM-YYYY HH:mm:ss",
+                                        "DD-MM-YYYY hh:mm A",
+                                        "YYYY-MM-DD HH:mm:ss",
+                                        "DD-MM-YYYY",
+                                        "YYYY-MM-DD",
+                                        "YYYY-MM-DDTHH:mm:ss.sssZ"
+                                    ]);
+                                    return m.isValid() ? m.format("DD-MM-YYYY") : parsedDate;
+                                }}
+                                width={120}
+                            />
+                            <AntTable.Column
+                                title="Particulars"
+                                render={(_, record) => {
+                                    return record.particulars;
+                                }}
+                            />
+                            <AntTable.Column
+                                title="Action"
+                                width={180}
+                                render={(_, record) => {
+                                    if (record.isExternal) {
+                                        return (
+                                            <div style={{ display: "flex", gap: "5px" }}>
+                                                <Button
+                                                    type="primary"
+                                                    size="small"
+                                                    style={{ backgroundColor: '#1890ff', borderColor: '#1890ff' }}
+                                                    onClick={() => window.open(`${NODE_BASE_URL}${record.url}`, "_blank")}
+                                                >
+                                                    View
+                                                </Button>
+                                                <Button
+                                                    type="link"
+                                                    danger
+                                                    size="small"
+                                                    icon={<DeleteOutlined />}
+                                                    onClick={() => {
+                                                        Swal.fire({
+                                                            title: "Delete Report",
+                                                            text: "Are you sure you want to delete this report?",
+                                                            icon: "warning",
+                                                            showCancelButton: true,
+                                                            confirmButtonColor: "#d33",
+                                                            cancelButtonColor: "#3085d6",
+                                                            confirmButtonText: "Yes, Delete",
+                                                            cancelButtonText: "No"
+                                                        }).then(async (result) => {
+                                                            if (result.isConfirmed) {
+                                                                try {
+                                                                    setLoading(true);
+                                                                    await axios.delete(`${NODE_BASE_URL}/doctor/delete_report/${record.id}`);
+                                                                    setExternalReports(prev => prev.filter(r => r.id !== record.id));
+                                                                    message.success("Report deleted successfully!");
+                                                                } catch (err) {
+                                                                    console.error(err);
+                                                                    message.error("Failed to delete report");
+                                                                } finally {
+                                                                    setLoading(false);
+                                                                }
+                                                            }
+                                                        });
+                                                    }}
+                                                >
+                                                    Remove
+                                                </Button>
+                                            </div>
+                                        );
+                                    }
+                                    return (
+                                        <div style={{ display: 'flex', gap: '5px' }}>
+                                            <Button
+                                                type="primary"
+                                                size="small"
+                                                style={{ backgroundColor: '#20c997', borderColor: '#20c997' }}
+                                                onClick={() => {
+                                                    window.open(`${PUBLIC_URL}/total_lab_print/${record.id}`, '_blank');
+                                                }}
+                                            >
+                                                View
+                                            </Button>
+                                            {/* <Button
+                                                type="primary"
+                                                size="small"
+                                                style={{ backgroundColor: '#20c997', borderColor: '#20c997' }}
+                                                onClick={() => {
+                                                    window.open(`${PUBLIC_URL}/demo_print/${record.id}`, '_blank');
+                                                }}
+                                            >
+                                                Demo
+                                            </Button> */}
+                                        </div>
+                                    );
+                                }}
+                            />
+                            <AntTable.Column
+                                title="Doctors Notes"
+                                render={(_, record) => {
+                                    const historyList = record.isExternal ? (externalRemarks[record.id] || []) : (labRemarks[record.id] || []);
+                                    const latestEntry = historyList[0];
+                                    const remarkVal = editingRemarks[record.id] !== undefined ? editingRemarks[record.id] : (latestEntry?.remarks || "");
+
+                                    return (
+                                        <div>
+                                            {latestEntry && (
+                                                <div style={{ fontSize: '10px', color: '#8c8c8c', marginBottom: '2px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                    <span>By: {latestEntry.created_by} ({moment(latestEntry.created_at).format("DD-MM-YYYY hh:mm A")})</span>
+                                                    {historyList.length > 1 && (
+                                                        <Popover
+                                                            content={
+                                                                <div style={{ maxHeight: '200px', overflowY: 'auto', width: '450px' }}>
+                                                                    {historyList.map((h, i) => (
+                                                                        <div key={i} style={{ borderBottom: '1px solid #f0f0f0', padding: '5px 0' }}>
+                                                                            <div style={{ fontWeight: 'bold', fontSize: '11px' }}>{h.created_by || "Doctor"} <span style={{ fontWeight: 'normal', color: '#999', fontSize: '10px' }}>({moment(h.created_at).format("DD-MM-YYYY hh:mm A")})</span></div>
+                                                                            <div style={{ fontSize: '12px', whiteSpace: 'pre-wrap' }}>{h.remarks}</div>
+                                                                        </div>
+                                                                    ))}
+                                                                </div>
+                                                            }
+                                                            title="Remarks History"
+                                                            trigger="click"
+                                                        >
+                                                            <a style={{ fontSize: '10px', marginLeft: '5px' }}>History ({historyList.length})</a>
+                                                        </Popover>
+                                                    )}
+                                                </div>
+                                            )}
+                                            <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
+                                                <TextArea
+                                                    placeholder="Notes..."
+                                                    value={remarkVal}
+                                                    onChange={(e) => {
+                                                        setEditingRemarks({
+                                                            ...editingRemarks,
+                                                            [record.id]: e.target.value
+                                                        });
+                                                    }}
+                                                    autoSize={{ minRows: 1, maxRows: 6 }}
+                                                    style={{ width: '180px', resize: 'none' }}
+                                                />
+                                                <Button
+                                                    type="primary"
+                                                    size="small"
+                                                    style={{ backgroundColor: '#1890ff', borderColor: '#1890ff' }}
+                                                    onClick={() => {
+                                                        handleSaveRemark(record.id, record.isExternal ? 'external' : 'lab', remarkVal);
+                                                    }}
+                                                >
+                                                    Save
+                                                </Button>
+                                            </div>
+                                        </div>
+                                    );
+                                }}
+                            />
+                        </AntTable>
+                    );
+                })()}
             </Modal>
 
             {/* Medicines Bills Modal */}
@@ -4808,7 +5960,7 @@ const DoctorPrescriptionEntry = () => {
                             <Button
                                 type="primary"
                                 size="small"
-                                onClick={() => handleViewBill(record.invoice_no, 1)}
+                                onClick={() => handleViewBill(record.id, 1)}
                             >
                                 View
                             </Button>
@@ -4834,35 +5986,528 @@ const DoctorPrescriptionEntry = () => {
                 footer={null}
                 width={1000}
             >
-                <AntTable
-                    dataSource={xrayList}
-                    rowKey={(record) => `${record.bill_id}_${record.act_description}`}
-                    loading={loading}
-                    pagination={{ pageSize: 10 }}
-                >
-                    <AntTable.Column title="Sno" render={(_, __, index) => index + 1} />
-                    <AntTable.Column title="Visit Id" dataIndex="visit_id" />
-                    <AntTable.Column title="Bill Id" dataIndex="bill_id" />
-                    <AntTable.Column
-                        title="Open Date"
-                        dataIndex="order_date"
-                        render={(date) => date ? moment(date).format("DD-MM-YYYY") : "-"}
-                    />
-                    <AntTable.Column title="Description" dataIndex="act_description" />
-                    <AntTable.Column title="Status" dataIndex="status" />
-                    <AntTable.Column
-                        title="Action"
-                        render={(_, record) => (
-                            <Button
-                                type="primary"
-                                size="small"
-                                onClick={() => fetchXrayNotes(record.bill_id, record.act_description)}
-                            >
-                                View Note
-                            </Button>
-                        )}
-                    />
-                </AntTable>
+                {/* <div style={{ marginBottom: "20px", background: "#f5f5f5", padding: "15px", borderRadius: "6px" }}>
+                    <h5 style={{ fontWeight: "bold", marginBottom: "10px", color: "#722ed1" }}>Upload Outside Xray Report</h5>
+                    <Row gutter={[16, 16]}>
+                        <Col xs={24} sm={8} md={9}>
+                            <Form.Item label="Report Description" style={{ marginBottom: 0 }}>
+                                <Input
+                                    placeholder="Enter description for this report"
+                                    value={xrayUploadDescription}
+                                    onChange={(e) => setXrayUploadDescription(e.target.value)}
+                                />
+                            </Form.Item>
+                        </Col>
+                        <Col xs={24} sm={8} md={9}>
+                            <Form.Item label="Report Remarks" style={{ marginBottom: 0 }}>
+                                <Input
+                                    placeholder="Enter remarks for this report"
+                                    value={xrayUploadRemarks}
+                                    onChange={(e) => setXrayUploadRemarks(e.target.value)}
+                                />
+                            </Form.Item>
+                        </Col>
+                        <Col xs={24} sm={8} md={6} style={{ display: "flex", alignItems: "flex-end" }}>
+                            <input
+                                type="file"
+                                accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+                                onChange={(e) => {
+                                    const file = e.target.files[0];
+                                    if (file) {
+                                        handleOutsideReportUpload(file, 'xray', xrayUploadDescription, xrayUploadRemarks, setXrayUploadRemarks, setXrayUploadDescription);
+                                    }
+                                }}
+                                style={{ display: "none" }}
+                                id="modal-xray-report-upload-input"
+                            />
+                            <label htmlFor="modal-xray-report-upload-input" style={{ width: "100%", marginBottom: 0 }}>
+                                <Button
+                                    type="primary"
+                                    icon={<UploadOutlined />}
+                                    onClick={() => document.getElementById("modal-xray-report-upload-input").click()}
+                                    style={{ background: "#722ed1", borderColor: "#722ed1", width: "100%" }}
+                                    loading={loading}
+                                >
+                                    Upload Xray Report
+                                </Button>
+                            </label>
+                        </Col>
+                    </Row>
+                    <span style={{ display: "block", marginTop: "8px", color: "#8c8c8c", fontSize: "12px" }}>
+                        * Supports PDF, Images, Word (Max 20MB). Enter description and remarks first, then select the file to upload.
+                    </span>
+                </div> */}
+
+                {(() => {
+                    const combinedXrayReports = [
+                        ...xrayList.map(item => ({
+                            key: `internal_${item.charge_id}`,
+                            id: item.charge_id,
+                            date: item.order_date || "",
+                            particulars: item.act_description || "X-Ray Report",
+                            isExternal: false,
+                            remarksKey: item.charge_id,
+                            billId: item.bill_id,
+                            status: item.status,
+                            rawItem: item
+                        })),
+                        ...externalReports.filter(r => r.document_type === 'xray').map(r => ({
+                            key: `external_${r.id}`,
+                            id: r.id,
+                            date: r.uploadedAt || "",
+                            particulars: r.name || "External Xray",
+                            isExternal: true,
+                            remarksKey: r.id,
+                            url: r.url,
+                            remarks: r.remarks,
+                            rawItem: r
+                        }))
+                    ].sort(sortReportsByDate);
+
+                    return (
+                        <AntTable
+                            dataSource={combinedXrayReports}
+                            rowKey="key"
+                            loading={loading}
+                            pagination={{ pageSize: 10 }}
+                        >
+                            <AntTable.Column
+                                title="DATE"
+                                render={(_, record) => {
+                                    const parsedDate = record.date;
+                                    if (!parsedDate) return "-";
+                                    let m = moment(parsedDate, [
+                                        "DD-MM-YYYY HH:mm:ss",
+                                        "DD-MM-YYYY hh:mm A",
+                                        "YYYY-MM-DD HH:mm:ss",
+                                        "DD-MM-YYYY",
+                                        "YYYY-MM-DD",
+                                        "YYYY-MM-DDTHH:mm:ss.sssZ"
+                                    ]);
+                                    return m.isValid() ? m.format("DD-MM-YYYY") : parsedDate;
+                                }}
+                                width={120}
+                            />
+                            <AntTable.Column
+                                title="Particulars"
+                                render={(_, record) => {
+                                    return record.particulars;
+                                }}
+                            />
+                            <AntTable.Column
+                                title="Action"
+                                width={180}
+                                render={(_, record) => {
+                                    if (record.isExternal) {
+                                        return (
+                                            <div style={{ display: "flex", gap: "5px" }}>
+                                                <Button
+                                                    type="primary"
+                                                    size="small"
+                                                    style={{ backgroundColor: '#1890ff', borderColor: '#1890ff' }}
+                                                    onClick={() => window.open(`${NODE_BASE_URL}${record.url}`, "_blank")}
+                                                >
+                                                    View
+                                                </Button>
+                                                <Button
+                                                    type="link"
+                                                    danger
+                                                    size="small"
+                                                    icon={<DeleteOutlined />}
+                                                    onClick={() => {
+                                                        Swal.fire({
+                                                            title: "Delete Report",
+                                                            text: "Are you sure you want to delete this report?",
+                                                            icon: "warning",
+                                                            showCancelButton: true,
+                                                            confirmButtonColor: "#d33",
+                                                            cancelButtonColor: "#3085d6",
+                                                            confirmButtonText: "Yes, Delete",
+                                                            cancelButtonText: "No"
+                                                        }).then(async (result) => {
+                                                            if (result.isConfirmed) {
+                                                                try {
+                                                                    setLoading(true);
+                                                                    await axios.delete(`${NODE_BASE_URL}/doctor/delete_report/${record.id}`);
+                                                                    setExternalReports(prev => prev.filter(r => r.id !== record.id));
+                                                                    message.success("Report deleted successfully!");
+                                                                } catch (err) {
+                                                                    console.error(err);
+                                                                    message.error("Failed to delete report");
+                                                                } finally {
+                                                                    setLoading(false);
+                                                                }
+                                                            }
+                                                        });
+                                                    }}
+                                                >
+                                                    Remove
+                                                </Button>
+                                            </div>
+                                        );
+                                    }
+                                    return (
+                                        <Button
+                                            type="primary"
+                                            size="small"
+                                            style={{ backgroundColor: '#20c997', borderColor: '#20c997' }}
+                                            onClick={() => fetchXrayNotes(record.billId, record.particulars)}
+                                        >
+                                            View
+                                        </Button>
+                                    );
+                                }}
+                            />
+                            <AntTable.Column
+                                title="Doctors Notes"
+                                render={(_, record) => {
+                                    const historyList = record.isExternal ? (externalRemarks[record.id] || []) : (xrayRemarks[record.id] || []);
+                                    const latestEntry = historyList[0];
+                                    const remarkVal = editingRemarks[record.id] !== undefined ? editingRemarks[record.id] : (latestEntry?.remarks || "");
+
+                                    return (
+                                        <div>
+                                            {latestEntry && (
+                                                <div style={{ fontSize: '10px', color: '#8c8c8c', marginBottom: '2px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                    <span>By: {latestEntry.created_by} ({moment(latestEntry.created_at).format("DD-MM-YYYY hh:mm A")})</span>
+                                                    {historyList.length > 1 && (
+                                                        <Popover
+                                                            content={
+                                                                <div style={{ maxHeight: '200px', overflowY: 'auto', width: '450px' }}>
+                                                                    {historyList.map((h, i) => (
+                                                                        <div key={i} style={{ borderBottom: '1px solid #f0f0f0', padding: '5px 0' }}>
+                                                                            <div style={{ fontWeight: 'bold', fontSize: '11px' }}>{h.created_by || "Doctor"} <span style={{ fontWeight: 'normal', color: '#999', fontSize: '10px' }}>({moment(h.created_at).format("DD-MM-YYYY hh:mm A")})</span></div>
+                                                                            <div style={{ fontSize: '12px', whiteSpace: 'pre-wrap' }}>{h.remarks}</div>
+                                                                        </div>
+                                                                    ))}
+                                                                </div>
+                                                            }
+                                                            title="Remarks History"
+                                                            trigger="click"
+                                                        >
+                                                            <a style={{ fontSize: '10px', marginLeft: '5px' }}>History ({historyList.length})</a>
+                                                        </Popover>
+                                                    )}
+                                                </div>
+                                            )}
+                                            <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
+                                                <TextArea
+                                                    placeholder="Notes..."
+                                                    value={remarkVal}
+                                                    onChange={(e) => {
+                                                        setEditingRemarks({
+                                                            ...editingRemarks,
+                                                            [record.id]: e.target.value
+                                                        });
+                                                    }}
+                                                    autoSize={{ minRows: 1, maxRows: 6 }}
+                                                    style={{ width: '180px', resize: 'none' }}
+                                                />
+                                                <Button
+                                                    type="primary"
+                                                    size="small"
+                                                    style={{ backgroundColor: '#722ed1', borderColor: '#722ed1' }}
+                                                    onClick={() => {
+                                                        handleSaveRemark(record.id, record.isExternal ? 'external' : 'xray', remarkVal);
+                                                    }}
+                                                >
+                                                    Save
+                                                </Button>
+                                            </div>
+                                        </div>
+                                    );
+                                }}
+                            />
+                        </AntTable>
+                    );
+                })()}
+            </Modal>
+
+            {/* Detailed Parameter Report View Modal */}
+            <Modal
+                title={`Report Details - ${activeReportId || ""}`}
+                open={reportDetailsModalOpen}
+                onCancel={() => {
+                    setReportDetailsModalOpen(false);
+                    setActiveReportId(null);
+                }}
+                footer={null}
+                width={800}
+            >
+                {activeReportId ? (
+                    activeReportType === 'lab' ? (
+                        <LabDetailsTable reportId={activeReportId} />
+                    ) : (
+                        <ScanDetailsTable reportId={activeReportId} />
+                    )
+                ) : (
+                    <div style={{ textAlign: 'center', padding: '20px' }}>No Report Selected</div>
+                )}
+            </Modal>
+
+            {/* Scan Reports Modal */}
+            <Modal
+                title="Scan Test Report"
+                open={scanReportsModal}
+                onCancel={() => setScanReportsModal(false)}
+                footer={null}
+                width={1000}
+            >
+                {/* <div style={{ marginBottom: "20px", background: "#f5f5f5", padding: "15px", borderRadius: "6px" }}>
+                    <h5 style={{ fontWeight: "bold", marginBottom: "10px", color: "#52c41a" }}>Upload Outside Scan Report</h5>
+                    <Row gutter={[16, 16]}>
+                        <Col xs={24} sm={8} md={9}>
+                            <Form.Item label="Report Description" style={{ marginBottom: 0 }}>
+                                <Input
+                                    placeholder="Enter description for this report"
+                                    value={scanUploadDescription}
+                                    onChange={(e) => setScanUploadDescription(e.target.value)}
+                                />
+                            </Form.Item>
+                        </Col>
+                        <Col xs={24} sm={8} md={9}>
+                            <Form.Item label="Report Remarks" style={{ marginBottom: 0 }}>
+                                <Input
+                                    placeholder="Enter remarks for this report"
+                                    value={scanUploadRemarks}
+                                    onChange={(e) => setScanUploadRemarks(e.target.value)}
+                                />
+                            </Form.Item>
+                        </Col>
+                        <Col xs={24} sm={8} md={6} style={{ display: "flex", alignItems: "flex-end" }}>
+                            <input
+                                type="file"
+                                accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+                                onChange={(e) => {
+                                    const file = e.target.files[0];
+                                    if (file) {
+                                        handleOutsideReportUpload(file, 'scan', scanUploadDescription, scanUploadRemarks, setScanUploadRemarks, setScanUploadDescription);
+                                    }
+                                }}
+                                style={{ display: "none" }}
+                                id="modal-scan-report-upload-input"
+                            />
+                            <label htmlFor="modal-scan-report-upload-input" style={{ width: "100%", marginBottom: 0 }}>
+                                <Button
+                                    type="primary"
+                                    icon={<UploadOutlined />}
+                                    onClick={() => document.getElementById("modal-scan-report-upload-input").click()}
+                                    style={{ background: "#52c41a", borderColor: "#52c41a", width: "100%" }}
+                                    loading={loading}
+                                >
+                                    Upload Scan Report
+                                </Button>
+                            </label>
+                        </Col>
+                    </Row>
+                    <span style={{ display: "block", marginTop: "8px", color: "#8c8c8c", fontSize: "12px" }}>
+                        * Supports PDF, Images, Word (Max 20MB). Enter description and remarks first, then select the file to upload.
+                    </span>
+                </div> */}
+
+                {(() => {
+                    const combinedScanReports = [
+                        ...scanReportsList.map(item => ({
+                            key: `internal_${item.scan_id}`,
+                            id: item.scan_id,
+                            scanReportId: item.scan_report_id,
+                            date: item.order_date || "",
+                            particulars: item.test_name || "Scan Report",
+                            isExternal: false,
+                            remarksKey: item.scan_id,
+                            scanReport: item.scan_report,
+                            rawItem: item
+                        })),
+                        ...externalReports.filter(r => r.document_type === 'scan').map(r => ({
+                            key: `external_${r.id}`,
+                            id: r.id,
+                            date: r.uploadedAt || "",
+                            particulars: r.name || "External Scan",
+                            isExternal: true,
+                            remarksKey: r.id,
+                            url: r.url,
+                            remarks: r.remarks,
+                            rawItem: r
+                        }))
+                    ].sort(sortReportsByDate);
+
+                    return (
+                        <AntTable
+                            dataSource={combinedScanReports}
+                            rowKey="key"
+                            pagination={{ pageSize: 10 }}
+                            expandable={{
+                                expandedRowRender: (record) => {
+                                    if (record.isExternal) return null;
+                                    return (
+                                        <div style={{ margin: "10px 0", padding: "10px", background: "#f9f9f9", borderRadius: "4px", border: "1px solid #e8e8e8" }}>
+                                            <h5 style={{ fontWeight: "bold", marginBottom: "8px", color: "#1890ff" }}>Report Details for {record.particulars}</h5>
+                                            <ScanDetailsTable reportId={record.scanReportId} />
+                                        </div>
+                                    );
+                                },
+                                rowExpandable: (record) => !record.isExternal && record.scanReport === 'Y',
+                            }}
+                        >
+                            <AntTable.Column
+                                title="DATE"
+                                render={(_, record) => {
+                                    const parsedDate = record.date;
+                                    if (!parsedDate) return "-";
+                                    let m = moment(parsedDate, [
+                                        "DD-MM-YYYY HH:mm:ss",
+                                        "DD-MM-YYYY hh:mm A",
+                                        "YYYY-MM-DD HH:mm:ss",
+                                        "DD-MM-YYYY",
+                                        "YYYY-MM-DD",
+                                        "YYYY-MM-DDTHH:mm:ss.sssZ"
+                                    ]);
+                                    return m.isValid() ? m.format("DD-MM-YYYY") : parsedDate;
+                                }}
+                                width={120}
+                            />
+                            <AntTable.Column
+                                title="Particulars"
+                                render={(_, record) => {
+                                    return record.particulars;
+                                }}
+                            />
+                            <AntTable.Column
+                                title="Action"
+                                width={180}
+                                render={(_, record) => {
+                                    if (record.isExternal) {
+                                        return (
+                                            <div style={{ display: "flex", gap: "5px" }}>
+                                                <Button
+                                                    type="primary"
+                                                    size="small"
+                                                    style={{ backgroundColor: '#1890ff', borderColor: '#1890ff' }}
+                                                    onClick={() => window.open(`${NODE_BASE_URL}${record.url}`, "_blank")}
+                                                >
+                                                    View
+                                                </Button>
+                                                <Button
+                                                    type="link"
+                                                    danger
+                                                    size="small"
+                                                    icon={<DeleteOutlined />}
+                                                    onClick={() => {
+                                                        Swal.fire({
+                                                            title: "Delete Report",
+                                                            text: "Are you sure you want to delete this report?",
+                                                            icon: "warning",
+                                                            showCancelButton: true,
+                                                            confirmButtonColor: "#d33",
+                                                            cancelButtonColor: "#3085d6",
+                                                            confirmButtonText: "Yes, Delete",
+                                                            cancelButtonText: "No"
+                                                        }).then(async (result) => {
+                                                            if (result.isConfirmed) {
+                                                                try {
+                                                                    setLoading(true);
+                                                                    await axios.delete(`${NODE_BASE_URL}/doctor/delete_report/${record.id}`);
+                                                                    setExternalReports(prev => prev.filter(r => r.id !== record.id));
+                                                                    message.success("Report deleted successfully!");
+                                                                } catch (err) {
+                                                                    console.error(err);
+                                                                    message.error("Failed to delete report");
+                                                                } finally {
+                                                                    setLoading(false);
+                                                                }
+                                                            }
+                                                        });
+                                                    }}
+                                                >
+                                                    Remove
+                                                </Button>
+                                            </div>
+                                        );
+                                    }
+
+                                    if (record.scanReport !== 'Y' || !record.scanReportId) {
+                                        return <span style={{ color: '#faad14', fontWeight: 'bold' }}>Pending</span>;
+                                    }
+
+                                    return (
+                                        <div style={{ display: 'flex', gap: '5px' }}>
+                                            <Button
+                                                type="primary"
+                                                size="small"
+                                                style={{ backgroundColor: '#20c997', borderColor: '#20c997' }}
+                                                onClick={() => {
+                                                    window.open(`${PUBLIC_URL}/total_scan_print/${record.scanReportId}`, '_blank');
+                                                }}
+                                            >
+                                                View
+                                            </Button>
+                                        </div>
+                                    );
+                                }}
+                            />
+                            <AntTable.Column
+                                title="Doctors Notes"
+                                render={(_, record) => {
+                                    const historyList = record.isExternal ? (externalRemarks[record.id] || []) : (scanRemarks[record.id] || []);
+                                    const latestEntry = historyList[0];
+                                    const remarkVal = editingRemarks[record.id] !== undefined ? editingRemarks[record.id] : (latestEntry?.remarks || "");
+
+                                    return (
+                                        <div>
+                                            {latestEntry && (
+                                                <div style={{ fontSize: '10px', color: '#8c8c8c', marginBottom: '2px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                    <span>By: {latestEntry.created_by} ({moment(latestEntry.created_at).format("DD-MM-YYYY hh:mm A")})</span>
+                                                    {historyList.length > 1 && (
+                                                        <Popover
+                                                            content={
+                                                                <div style={{ maxHeight: '200px', overflowY: 'auto', width: '450px' }}>
+                                                                    {historyList.map((h, i) => (
+                                                                        <div key={i} style={{ borderBottom: '1px solid #f0f0f0', padding: '5px 0' }}>
+                                                                            <div style={{ fontWeight: 'bold', fontSize: '11px' }}>{h.created_by || "Doctor"} <span style={{ fontWeight: 'normal', color: '#999', fontSize: '10px' }}>({moment(h.created_at).format("DD-MM-YYYY hh:mm A")})</span></div>
+                                                                            <div style={{ fontSize: '12px', whiteSpace: 'pre-wrap' }}>{h.remarks}</div>
+                                                                        </div>
+                                                                    ))}
+                                                                </div>
+                                                            }
+                                                            title="Remarks History"
+                                                            trigger="click"
+                                                        >
+                                                            <a style={{ fontSize: '10px', marginLeft: '5px' }}>History ({historyList.length})</a>
+                                                        </Popover>
+                                                    )}
+                                                </div>
+                                            )}
+                                            <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
+                                                <TextArea
+                                                    placeholder="Notes..."
+                                                    value={remarkVal}
+                                                    onChange={(e) => {
+                                                        setEditingRemarks({
+                                                            ...editingRemarks,
+                                                            [record.id]: e.target.value
+                                                        });
+                                                    }}
+                                                    autoSize={{ minRows: 1, maxRows: 6 }}
+                                                    style={{ width: '180px', resize: 'none' }}
+                                                />
+                                                <Button
+                                                    type="primary"
+                                                    size="small"
+                                                    style={{ backgroundColor: '#1890ff', borderColor: '#1890ff' }}
+                                                    onClick={() => {
+                                                        handleSaveRemark(record.id, record.isExternal ? 'external' : 'scan', remarkVal);
+                                                    }}
+                                                >
+                                                    Save
+                                                </Button>
+                                            </div>
+                                        </div>
+                                    );
+                                }}
+                            />
+                        </AntTable>
+                    );
+                })()}
             </Modal>
 
             {/* Xray Notes Modal */}
@@ -4918,20 +6563,43 @@ const DoctorPrescriptionEntry = () => {
                 open={uploadedFilesModalOpen}
                 onCancel={() => setUploadedFilesModalOpen(false)}
                 footer={null}
-                width={800}
+                width={1100}
             >
                 <div style={{ marginBottom: "20px" }}>
                     <Row gutter={[16, 16]}>
-                        <Col xs={24} sm={16} md={18}>
-                            <Form.Item label="File Remarks / Description" style={{ marginBottom: 0 }}>
+                        <Col xs={24} sm={6} md={6}>
+                            <Form.Item label="File Description" style={{ marginBottom: 0 }}>
                                 <Input
-                                    placeholder="Enter remarks or description for this document"
+                                    placeholder="Enter description (e.g. doctors report)"
+                                    value={uploadDescription}
+                                    onChange={(e) => setUploadDescription(e.target.value)}
+                                />
+                            </Form.Item>
+                        </Col>
+                        <Col xs={24} sm={6} md={6}>
+                            <Form.Item label="File Remarks" style={{ marginBottom: 0 }}>
+                                <Input
+                                    placeholder="Enter remarks"
                                     value={uploadRemarks}
                                     onChange={(e) => setUploadRemarks(e.target.value)}
                                 />
                             </Form.Item>
                         </Col>
-                        <Col xs={24} sm={8} md={6} style={{ display: "flex", alignItems: "flex-end" }}>
+                        <Col xs={24} sm={6} md={6}>
+                            <Form.Item label="Category" style={{ marginBottom: 0 }}>
+                                <Select
+                                    value={uploadCategory}
+                                    onChange={(value) => setUploadCategory(value)}
+                                    style={{ width: "100%" }}
+                                >
+                                    <Select.Option value="general">General</Select.Option>
+                                    <Select.Option value="lab">Lab Report</Select.Option>
+                                    <Select.Option value="xray">X-Ray Report</Select.Option>
+                                    <Select.Option value="scan">Scan Report</Select.Option>
+                                </Select>
+                            </Form.Item>
+                        </Col>
+                        <Col xs={24} sm={6} md={6} style={{ display: "flex", alignItems: "flex-end" }}>
                             <input
                                 type="file"
                                 accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
@@ -4953,7 +6621,7 @@ const DoctorPrescriptionEntry = () => {
                         </Col>
                     </Row>
                     <span style={{ display: "block", marginTop: "8px", color: "#8c8c8c", fontSize: "12px" }}>
-                        * Supports PDF, Images, Word (Max 20MB). Make sure to type remarks first if you want them saved.
+                        * Supports PDF, Images, Word (Max 20MB). Enter description, remarks & select category first, then select the file.
                     </span>
                 </div>
 
@@ -4993,7 +6661,7 @@ const DoctorPrescriptionEntry = () => {
                             }}
                         />
                         <AntTable.Column
-                            title="File Name"
+                            title="File Description"
                             render={(_, record) => (
                                 <a
                                     href={`${NODE_BASE_URL}${record.url}`}
@@ -5006,9 +6674,77 @@ const DoctorPrescriptionEntry = () => {
                             )}
                         />
                         <AntTable.Column
+                            title="Category"
+                            dataIndex="document_type"
+                            render={(type) => {
+                                const colors = { lab: 'blue', xray: 'purple', scan: 'green', general: 'orange' };
+                                const color = colors[type] || 'orange';
+                                return (
+                                    <Tag color={color}>
+                                        {(type || 'general').toUpperCase()}
+                                    </Tag>
+                                );
+                            }}
+                        />
+                        <AntTable.Column
                             title="Remarks"
-                            dataIndex="remarks"
-                            render={(text) => text || "-"}
+                            render={(_, record) => {
+                                const historyList = externalRemarks[record.id] || [];
+                                const latestEntry = historyList[0];
+                                const remarkVal = editingRemarks[record.id] !== undefined ? editingRemarks[record.id] : (latestEntry?.remarks || record.remarks || "");
+
+                                return (
+                                    <div style={{ minWidth: '220px' }}>
+                                        {latestEntry && (
+                                            <div style={{ fontSize: '10px', color: '#8c8c8c', marginBottom: '2px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                <span>By: {latestEntry.created_by} ({moment(latestEntry.created_at).format("DD-MM-YYYY hh:mm A")})</span>
+                                                {historyList.length > 1 && (
+                                                    <Popover
+                                                        content={
+                                                            <div style={{ maxHeight: '200px', overflowY: 'auto', width: '450px' }}>
+                                                                {historyList.map((h, i) => (
+                                                                    <div key={i} style={{ borderBottom: '1px solid #f0f0f0', padding: '5px 0' }}>
+                                                                        <div style={{ fontWeight: 'bold', fontSize: '11px' }}>{h.created_by || "Doctor"} <span style={{ fontWeight: 'normal', color: '#999', fontSize: '10px' }}>({moment(h.created_at).format("DD-MM-YYYY hh:mm A")})</span></div>
+                                                                        <div style={{ fontSize: '12px', whiteSpace: 'pre-wrap' }}>{h.remarks}</div>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        }
+                                                        title="Remarks History"
+                                                        trigger="click"
+                                                    >
+                                                        <a style={{ fontSize: '10px', marginLeft: '5px' }}>History ({historyList.length})</a>
+                                                    </Popover>
+                                                )}
+                                            </div>
+                                        )}
+                                        <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
+                                            <TextArea
+                                                placeholder="Remarks..."
+                                                value={remarkVal}
+                                                onChange={(e) => {
+                                                    setEditingRemarks({
+                                                        ...editingRemarks,
+                                                        [record.id]: e.target.value
+                                                    });
+                                                }}
+                                                autoSize={{ minRows: 1, maxRows: 6 }}
+                                                style={{ width: '180px', resize: 'none' }}
+                                            />
+                                            <Button
+                                                type="primary"
+                                                size="small"
+                                                style={{ backgroundColor: '#1890ff', borderColor: '#1890ff' }}
+                                                onClick={() => {
+                                                    handleSaveRemark(record.id, 'external', remarkVal);
+                                                }}
+                                            >
+                                                Save
+                                            </Button>
+                                        </div>
+                                    </div>
+                                );
+                            }}
                         />
                         <AntTable.Column title="Uploaded At" dataIndex="uploadedAt" />
                         <AntTable.Column

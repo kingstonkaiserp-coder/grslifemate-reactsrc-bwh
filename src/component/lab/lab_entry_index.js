@@ -49,6 +49,17 @@ const COLORS = {
   DENGUE_CARD: '#fff2e8'
 };
 
+const CustomDatePicker = ({ value, onChange, ...props }) => {
+  const selectedDate = value ? (moment.isMoment(value) ? value.toDate() : new Date(value)) : null;
+  return (
+    <DatePicker
+      selected={selectedDate}
+      onChange={(date) => onChange && onChange(date)}
+      {...props}
+    />
+  );
+};
+
 const LabReportForm = () => {
   const [form] = Form.useForm();
   const location = useLocation();
@@ -324,7 +335,7 @@ const LabReportForm = () => {
           patient_id: patient_info[0]?.patient_id,
           visit_id: visit_id,
           c_date: formatDate(f_s_date1),
-          r_date: formatDate(f_s_date2)
+          r_date: moment()
         }}
       >
         <Form.Item name="patient_id" noStyle>
@@ -555,12 +566,8 @@ const LabReportForm = () => {
                 label="Sample Collected Date/Time"
                 name="c_date"
                 rules={[{ required: true, message: 'Please select report date' }]}
-                getValueProps={(value) => ({
-                  selected: value ? new Date(value) : null,
-                })}
               >
-                <DatePicker
-                  onChange={(date) => form.setFieldsValue({ c_date: date })}
+                <CustomDatePicker
                   className="form-control"
                   timeInputLabel="Time:"
                   // showTimeSelect
@@ -576,12 +583,8 @@ const LabReportForm = () => {
                 label="Report Date/Time"
                 name="r_date"
                 rules={[{ required: true, message: 'Please select report date' }]}
-                getValueProps={(value) => ({
-                  selected: value ? new Date(value) : null,
-                })}
               >
-                <DatePicker
-                  onChange={(date) => form.setFieldsValue({ r_date: date })}
+                <CustomDatePicker
                   className="form-control"
                   timeInputLabel="Time:"
                   // showTimeSelect

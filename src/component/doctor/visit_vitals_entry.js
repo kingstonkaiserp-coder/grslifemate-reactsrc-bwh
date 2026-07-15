@@ -11,6 +11,7 @@ import {
     Select,
     Table as AntTable,
     Modal,
+    Tag,
 } from "antd";
 import axios from "axios";
 import moment from "moment";
@@ -134,6 +135,8 @@ const VisitVitalsEntry = () => {
     const [vitalsList, setVitalsList] = useState([]);
     const [externalReports, setExternalReports] = useState([]);
     const [uploadRemarks, setUploadRemarks] = useState("");
+    const [uploadDescription, setUploadDescription] = useState("");
+    const [uploadCategory, setUploadCategory] = useState("general");
     
     // Dropdowns
     const [referringDoctors, setReferringDoctors] = useState([]);
@@ -370,23 +373,28 @@ const VisitVitalsEntry = () => {
                 const response = await axios.post(`${NODE_BASE_URL}/doctor/upload_report`, {
                     fileData: base64Data,
                     fileName: file.name,
+                    description: uploadDescription,
                     remarks: uploadRemarks,
                     patient_id: patient_id,
                     visit_id: visit_id,
                     doctor_id: doctorId,
-                    doctor_name: doctorName
+                    doctor_name: doctorName,
+                    document_type: uploadCategory
                 });
 
                 if (response.data.success) {
                     const newReport = {
                         id: response.data.id,
-                        name: file.name,
+                        name: uploadDescription || file.name,
                         url: response.data.fileUrl,
                         remarks: uploadRemarks,
+                        document_type: uploadCategory,
                         uploadedAt: response.data.uploadedAt || new Date().toLocaleString()
                     };
                     setExternalReports(prev => [...prev, newReport]);
+                    setUploadDescription("");
                     setUploadRemarks("");
+                    setUploadCategory("general");
                     message.success("Report uploaded successfully!");
                 }
             } catch (error) {
@@ -772,13 +780,36 @@ const VisitVitalsEntry = () => {
                     {/* External Reports Upload Section */}
                     <SectionCard title="Upload External Reports" color="#5C6BC0" icon="📁">
                         <Row gutter={[16, 16]} style={{ marginBottom: "20px" }}>
-                            <Col xs={24} sm={16} md={18}>
-                                <Form.Item label="File Remarks / Description">
+                            <Col xs={24} sm={6} md={6}>
+                                <Form.Item label="File Description">
                                     <Input
-                                        placeholder="Enter remarks or description for this document (e.g. Lab report, X-Ray copy, etc.)"
+                                        placeholder="Enter description (e.g. doctors report)"
+                                        value={uploadDescription}
+                                        onChange={(e) => setUploadDescription(e.target.value)}
+                                    />
+                                </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={6} md={6}>
+                                <Form.Item label="File Remarks">
+                                    <Input
+                                        placeholder="Enter remarks"
                                         value={uploadRemarks}
                                         onChange={(e) => setUploadRemarks(e.target.value)}
                                     />
+                                </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={6} md={6}>
+                                <Form.Item label="Category">
+                                    <Select
+                                        value={uploadCategory}
+                                        onChange={(value) => setUploadCategory(value)}
+                                        style={{ width: "100%" }}
+                                    >
+                                        <Option value="general">General</Option>
+                                        <Option value="lab">Lab Report</Option>
+                                        <Option value="xray">X-Ray Report</Option>
+                                        <Option value="scan">Scan Report</Option>
+                                    </Select>
                                 </Form.Item>
                             </Col>
                             <Col xs={24} sm={8} md={6} style={{ display: "flex", alignItems: "flex-end", paddingBottom: "24px" }}>
@@ -818,6 +849,7 @@ const VisitVitalsEntry = () => {
                                     <thead>
                                         <tr style={{ background: "#f5f5f5" }}>
                                             <th style={{ padding: "8px", border: "1px solid #ddd" }}>Report Name</th>
+                                            <th style={{ padding: "8px", border: "1px solid #ddd" }}>Category</th>
                                             <th style={{ padding: "8px", border: "1px solid #ddd" }}>Remarks</th>
                                             <th style={{ padding: "8px", border: "1px solid #ddd", width: "25%" }}>Uploaded At</th>
                                             <th style={{ padding: "8px", border: "1px solid #ddd", width: "15%", textAlign: "center" }}>Actions</th>
@@ -835,6 +867,11 @@ const VisitVitalsEntry = () => {
                                                     >
                                                         📄 {report.name}
                                                     </a>
+                                                </td>
+                                                <td style={{ padding: "8px", border: "1px solid #ddd" }}>
+                                                    <Tag color={report.document_type === 'lab' ? 'blue' : report.document_type === 'xray' ? 'purple' : report.document_type === 'scan' ? 'green' : 'orange'}>
+                                                        {(report.document_type || 'general').toUpperCase()}
+                                                    </Tag>
                                                 </td>
                                                 <td style={{ padding: "8px", border: "1px solid #ddd", color: "#262626" }}>
                                                     {report.remarks || "-"}

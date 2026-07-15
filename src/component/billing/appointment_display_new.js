@@ -40,7 +40,8 @@ const PatientVisitDetail = () => {
     open_patients: [],
     advance_amount2: 0,
     advance_balance2: 0,
-    refund: 0
+    refund: 0,
+    credit_amount: 0
   });
 
   const [loading, setLoading] = useState(true);
@@ -95,7 +96,8 @@ const PatientVisitDetail = () => {
         open_patients: data.open_patients || [],
         advance_amount2: parseFloat(data.advance_amount2) || 0,
         advance_balance2: parseFloat(data.advance_balance2) || 0,
-        refund: parseFloat(data.refund) || 0
+        refund: parseFloat(data.refund) || 0,
+        credit_amount: parseFloat(data.credit_amount) || 0
       };
 
       setPatientData(transformedData);
@@ -171,6 +173,7 @@ const PatientVisitDetail = () => {
   };
 
   const handleDischarge = async (values) => {
+
     const confirmed = window.confirm("Once discharged, you cannot reopen this visit. Are you sure you want to discharge?");
 
     if (!confirmed) return; // 🛑 Stop if user clicks Cancel
@@ -268,6 +271,8 @@ const PatientVisitDetail = () => {
   const totalPaid = openPatients.reduce((sum, item) => sum + parseFloat(item.paid || 0), 0);
   const totalCredit = openPatients.reduce((sum, item) => sum + parseFloat(item.credit || 0), 0);
   const totalRefund = openPatients.reduce((sum, item) => sum + parseFloat(item.refund || 0), 0);
+  const totalDiscount = openPatients.reduce((sum, item) => sum + parseFloat(item.discount || 0), 0);
+
 
   const advanceBalance = (parseFloat(patientData.advance_amount2 || 0) -
     parseFloat(patientData.advance_balance2 || 0) -
@@ -287,6 +292,19 @@ const PatientVisitDetail = () => {
     ? [...new Set([patientData.visit_id, ...patientData.open_patients.map(item => item.visit_id)].filter(Boolean))]
     : patientData.visit_id ? [patientData.visit_id] : [];
 
+
+  const totalBalance = filteredData.reduce((sum, record) => {
+    if (record.status === "cancelled") return sum;
+
+    return (
+      sum +
+      ((Number(record.total) || 0) - (Number(record.paid) || 0))
+    );
+  }, 0);
+
+  const handlecreditpaymentpage = () => {
+    window.open(`${PUBLIC_URL}/billing_credit_outstanding2_list/${patient_id}`, '_blank');
+  };
 
 
   if (loading) {
@@ -430,20 +448,23 @@ const PatientVisitDetail = () => {
               <div className="row">
                 <div className="col-sm-12">
                   <div className="card-box table-responsive">
-                    <div style={{ marginBottom: 16 }}>
-                      <span style={{ fontSize: 18 }}>Advance Amount =&nbsp; <b style={{ color: 'green' }}>{formatCurrency(patientData.advance_amount2)} Rs</b></span>
-                      &nbsp;&nbsp;&nbsp;&nbsp;
-                      <span style={{ fontSize: 18 }}>Advance Used =&nbsp;<b style={{ color: 'blue' }}>{formatCurrency(patientData.advance_balance2)} Rs</b></span>
-                      &nbsp;&nbsp;&nbsp;&nbsp;
-                      <span style={{ fontSize: 18 }}>Refund = &nbsp;&nbsp;<b style={{ color: 'red' }}>{formatCurrency(patientData.refund)} Rs</b></span>
-                      &nbsp;&nbsp;&nbsp;&nbsp;
-                      <span style={{ fontSize: 18 }}>Advance Balance =&nbsp;<b style={{ color: 'green' }}>{formatCurrency(advanceBalance)} Rs</b></span>
-                      &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                    <div className="metrics-row">
+                      <div className="metrics-list">
+                        <span className="metric-item">Advance Amount = <b style={{ color: 'green' }}>{formatCurrency(patientData.advance_amount2)} Rs</b></span>
+                        <span className="metric-item">Used = <b style={{ color: 'blue' }}>{formatCurrency(patientData.advance_balance2)} Rs</b></span>
+                        <span className="metric-item">Refund = <b style={{ color: 'red' }}>{formatCurrency(patientData.refund)} Rs</b></span>
+                        <span className="metric-item">Balance = <b style={{ color: 'green' }}>{formatCurrency(advanceBalance)} Rs</b></span>
+                        <span className="metric-item">Pending Balance = <b style={{ color: 'tomato' }}>{formatCurrency(totalBalance - totalCredit)} Rs</b></span>
+                        <span style={{ cursor: 'pointer' }} onClick={handlecreditpaymentpage} className="metric-item">Credit Amount = <b style={{ color: 'red' }}>{formatCurrency(patientData.credit_amount)} Rs</b></span>
+                      </div>
                       <Button
                         href={`${PUBLIC_URL}/advance_histroy/${patientData.patient_id}/${patientData.visit_id}`}
                         target="_blank"
+                        className="history-btn"
                         style={{ color: 'white', backgroundColor: 'green', borderColor: 'green' }}
-                      ><BsCashCoin />Advance History</Button>
+                      >
+                        <BsCashCoin /> Advance History
+                      </Button>
                     </div>
 
                     {loading ? (
@@ -455,6 +476,7 @@ const PatientVisitDetail = () => {
                             <th style={{ backgroundColor: '#2737439c', color: '#F9F9F9', fontWeight: 'bold' }}>Sl</th>
                             <th style={{ backgroundColor: '#2737439c', color: '#F9F9F9', fontWeight: 'bold' }}>Bill Id</th>
                             <th style={{ backgroundColor: '#2737439c', color: '#F9F9F9', fontWeight: 'bold' }}>Visit Id</th>
+                            <th style={{ backgroundColor: '#2737439c', color: '#F9F9F9', fontWeight: 'bold' }}>Doctor</th>
                             <th style={{ backgroundColor: '#2737439c', color: '#F9F9F9', fontWeight: 'bold' }}>Patient Name</th>
                             <th style={{ backgroundColor: '#2737439c', color: '#F9F9F9', fontWeight: 'bold' }}>Open Date</th>
                             <th style={{ backgroundColor: '#2737439c', color: '#F9F9F9', fontWeight: 'bold' }}>Closed Date</th>
@@ -487,6 +509,9 @@ const PatientVisitDetail = () => {
                                 {record.visit_id}
 
                               </td>
+                              <td>
+                                {record.doctor_name}
+                              </td>
                               <td>{`${record.title || ''} ${record.first_name || ''} ${record.last_name || ''}`.trim()}</td>
                               <td>{record.consulting_date ? dayjs(record.consulting_date).format('DD-MM-YYYY') : '-'}</td>
                               <td>{record.updated_at ? dayjs(record.updated_at).format('DD-MM-YYYY') : dayjs(record.consulting_date).format('DD-MM-YYYY')}</td>
@@ -501,7 +526,15 @@ const PatientVisitDetail = () => {
                               <td className="text-end">{formatCurrency(record.discount)}</td>
                               <td className="text-end">{formatCurrency(record.refund)}</td>
                               <td className="text-end">{formatCurrency(record.paid)}</td>
-                              <td className="text-end">{formatCurrency(record.total - record.paid)}</td>
+                              {/* <td className="text-end">{formatCurrency(record.total - record.paid)}</td> */}
+                              <td className="text-end">
+                                {record.status === "cancelled"
+                                  ? formatCurrency(0)
+                                  : formatCurrency(
+                                    (Number(record.total) || 0) -
+                                    (Number(record.paid) || 0)
+                                  )}
+                              </td>
                               <td>
                                 <Button type="primary" size="sm" onClick={() => navigate(`/Billing/Bill_items_new/${record.patient_id}/${record.bill_id}/${record.visit_id}`)}><EyeOutlined size={15} /></Button>
                               </td>
@@ -513,9 +546,10 @@ const PatientVisitDetail = () => {
                             <td colSpan={9} className="text-center fw-bold">Total</td>
                             <td className="text-end fw-bold">{formatCurrency(totalBill)}</td>
                             <td className="text-end fw-bold">{formatCurrency(totalCredit)}</td>
+                            <td className="text-end fw-bold">{formatCurrency(totalDiscount)}</td>
                             <td className="text-end fw-bold">{formatCurrency(totalRefund)}</td>
                             <td className="text-end fw-bold">{formatCurrency(totalPaid)}</td>
-                            <td className="text-end fw-bold">{formatCurrency(totalBill - totalPaid)}</td>
+                            <td className="text-end fw-bold">{formatCurrency(totalBalance)}</td>
                             <td></td>
                           </tr>
                         </tfoot>

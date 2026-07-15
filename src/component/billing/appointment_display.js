@@ -427,20 +427,21 @@ const PatientVisitDetail = () => {
               <div className="row">
                 <div className="col-sm-12">
                   <div className="card-box table-responsive">
-                    <div style={{ marginBottom: 16 }}>
-                      <span style={{ fontSize: 18 }}>Advance Amount =&nbsp; <b style={{ color: 'green' }}>{formatCurrency(patientData.advance_amount2)} Rs</b></span>
-                      &nbsp;&nbsp;&nbsp;&nbsp;
-                      <span style={{ fontSize: 18 }}>Advance Used =&nbsp;<b style={{ color: 'blue' }}>{formatCurrency(patientData.advance_balance2)} Rs</b></span>
-                      &nbsp;&nbsp;&nbsp;&nbsp;
-                      <span style={{ fontSize: 18 }}>Refund = &nbsp;&nbsp;<b style={{ color: 'red' }}>{formatCurrency(patientData.refund)} Rs</b></span>
-                      &nbsp;&nbsp;&nbsp;&nbsp;
-                      <span style={{ fontSize: 18 }}>Advance Balance =&nbsp;<b style={{ color: 'green' }}>{formatCurrency(advanceBalance)} Rs</b></span>
-                      &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                    <div className="metrics-row">
+                      <div className="metrics-list">
+                        <span className="metric-item">Advance Amount = <b style={{ color: 'green' }}>{formatCurrency(patientData.advance_amount2)} Rs</b></span>
+                        <span className="metric-item">Advance Used = <b style={{ color: 'blue' }}>{formatCurrency(patientData.advance_balance2)} Rs</b></span>
+                        <span className="metric-item">Refund = <b style={{ color: 'red' }}>{formatCurrency(patientData.refund)} Rs</b></span>
+                        <span className="metric-item">Advance Balance = <b style={{ color: 'green' }}>{formatCurrency(advanceBalance)} Rs</b></span>
+                      </div>
                       <Button
                         href={`${PUBLIC_URL}/advance_histroy/${patientData.patient_id}/${patientData.visit_id}`}
                         target="_blank"
+                        className="history-btn"
                         style={{ color: 'white', backgroundColor: 'green', borderColor: 'green' }}
-                      ><BsCashCoin />Advance History</Button>
+                      >
+                        <BsCashCoin /> Advance History
+                      </Button>
                     </div>
 
                     {loading ? (

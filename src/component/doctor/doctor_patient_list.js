@@ -174,10 +174,10 @@ const DoctorPatientList = () => {
                 </Col>
 
                 <Col xs={24} sm={24} md={8} lg={8} style={{ textAlign: "center" }}>
-                    <Radio.Group 
-                        value={ipOpFilter} 
-                        onChange={handleIpOpFilterChange} 
-                        optionType="button" 
+                    <Radio.Group
+                        value={ipOpFilter}
+                        onChange={handleIpOpFilterChange}
+                        optionType="button"
                         buttonStyle="solid"
                     >
                         <Radio.Button value="ALL" style={{ fontWeight: "600" }}>All Patients</Radio.Button>
@@ -286,6 +286,15 @@ const DoctorPatientList = () => {
                                 fontWeight: "bold",
                             }}
                         >
+                            Doctor Name
+                        </th>
+                        <th
+                            style={{
+                                backgroundColor: "#2737439c",
+                                color: "#F9F9F9",
+                                fontWeight: "bold",
+                            }}
+                        >
                             Status
                         </th>
                         <th
@@ -321,6 +330,7 @@ const DoctorPatientList = () => {
                                 </td>
                                 <td>{record.mobile_number}</td>
                                 <td>{moment(record.created_at).format("DD-MM-YYYY")}</td>
+                                <td>{record.doctor_name}</td>
                                 <td>
                                     {record.prescription_status === "completed" ? (
                                         <Tag color="green">Completed</Tag>

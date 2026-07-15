@@ -91,6 +91,7 @@ const Billing = () => {
   const [categoryname, setCategoryname] = useState('');
   const [orgname, setOrgname] = useState('');
   const [ssgroup, setSsgroup] = useState([]);
+  const [selectedDoctorChange, setSelectedDoctorChange] = useState('');
 
 
   const [badaddbutton, setBadaddbutton] = useState(false);
@@ -200,6 +201,11 @@ const Billing = () => {
       setDoctors(data.doctor_select);
       setConsultationTypes(data.consultation_types);
       setServiceSubGroups(data.ss_group);
+      if (data.current_doctor) {
+        setSelectedDoctorChange(data.current_doctor.doctor_id || '');
+      } else {
+        setSelectedDoctorChange('');
+      }
 
       setIsLoading(false);
     } catch (error) {
@@ -220,6 +226,48 @@ const Billing = () => {
       console.error('Error fetching data:', error);
     }
   }
+
+  const handleUpdateDoctor = async () => {
+    if (!selectedDoctorChange) {
+      message.warning('Please select a doctor');
+      return;
+    }
+    const selectedDoc = doctors.find(doc => doc.doc_id === selectedDoctorChange);
+    const doctorName = selectedDoc ? selectedDoc.doc_name : '';
+
+    Swal.fire({
+      title: 'Are you sure?',
+      text: 'Do you want to update the doctor for this visit?',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#3085d6',
+      cancelButtonColor: '#d33',
+      confirmButtonText: 'Yes, update it!',
+      cancelButtonText: 'Cancel'
+    }).then(async (result) => {
+      if (result.isConfirmed) {
+        try {
+          const res = await axios.post(`${NODE_BASE_URL}/bill_patient/update_visit_doctor/update_visit_doctor`, {
+            visit_id,
+            patient_id,
+            bill_id,
+            doctor_id: selectedDoctorChange,
+            doctor_name: doctorName,
+            username: username
+          });
+          if (res.data.success) {
+            Swal.fire('Updated!', 'Doctor updated successfully.', 'success');
+            fetchData();
+          } else {
+            Swal.fire('Failed!', 'Failed to update doctor: ' + res.data.message, 'error');
+          }
+        } catch (err) {
+          console.error('Error updating doctor:', err);
+          Swal.fire('Error!', 'Error updating doctor.', 'error');
+        }
+      }
+    });
+  };
 
   const fetchOrderInfo = async () => {
     try {
@@ -914,17 +962,11 @@ const Billing = () => {
   const renderBilling = () => (
     <div className="tabcontent" style={{ display: activeTab === 'Paris' ? 'block' : 'none' }}>
       {/* Billing content */}
-      <div className="row" style={{ borderBottom: '1px solid #e0e0eb' }}>
-        {/* <center> */}
-        <div className="col-md-4 mt-2 mb-2">
-          {/* <label>Open Bills:&nbsp;</label>
-            <select style={{padding: '3px'}} value={billData?.bill_id}>
-              <option value={billData?.bill_id}>{billData?.bill_id}</option>
-            </select> */}
-          <Form.Item label="Open Bills" name="bill_id">
+      <div className="d-flex flex-wrap align-items-center gap-3 mt-2 mb-2 w-100" style={{ borderBottom: '1px solid #e0e0eb', paddingBottom: '15px' }}>
+        <div className="d-flex align-items-center">
+          <Form.Item label="Open Bills" style={{ marginBottom: 0 }}>
             <Select
               style={{ width: 150 }}
-              //value={billData[0]?.bill_id}
               value={selectbillData}
               onChange={(value) => { setSelectBillData(value) }}
             >
@@ -934,13 +976,9 @@ const Billing = () => {
             </Select>
           </Form.Item>
         </div>
-        <div className="col-md-4 mt-2 mb-2">
-          {/* <label style={{marginLeft: '20px'}}>Closed/Finalized/Cancelled Bills:&nbsp;</label>
-            <select style={{padding: '3px'}}>
-              <option value="">SELECT</option>
-              
-            </select> */}
-          <Form.Item label="Closed/Finalized/Cancelled Bills:" name="closed_bill">
+
+        <div className="d-flex align-items-center">
+          <Form.Item label="Closed/Finalized/Cancelled Bills:" style={{ marginBottom: 0 }}>
             <Select
               style={{ width: 150 }}
               value={selectedBillId}
@@ -957,7 +995,34 @@ const Billing = () => {
             </Select>
           </Form.Item>
         </div>
-        <div className="col-md-4 d-flex gap-3" style={{ alignItems: 'center' }}>
+
+        <div className="d-flex align-items-center gap-2">
+          <Form.Item label="Doctor:" style={{ marginBottom: 0 }}>
+            <Select
+              style={{ width: 180 }}
+              value={selectedDoctorChange}
+              onChange={(value) => { setSelectedDoctorChange(value) }}
+            >
+              <Option value="">Select</Option>
+              {
+                doctors.map((item, index) => (
+                  <Option key={item.doc_id} value={item.doc_id}>
+                    {item.doc_name}
+                  </Option>
+                ))
+              }
+            </Select>
+          </Form.Item>
+          <Button
+            type="primary"
+            onClick={handleUpdateDoctor}
+            style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: '32px' }}
+          >
+            Update
+          </Button>
+        </div>
+
+        <div className="ms-auto d-flex gap-3 align-items-center">
           <a
             href={`${PUBLIC_URL}/order_delete_histroy/${patient_id}/${billData?.bill_id}`}
             className="btn btn-sm btn-outline btn-outline-success"
@@ -984,8 +1049,6 @@ const Billing = () => {
             </a>
           </span>
         </div>
-        {/* </div> */}
-        {/* </center> */}
       </div>
 
       {/* Bill Details */}
