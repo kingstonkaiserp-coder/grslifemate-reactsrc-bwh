@@ -192,7 +192,7 @@ const DoctorPatientAttendanceReport = () => {
     return (
         <div className="container" style={{ marginTop: "20px" }}>
             <h3 style={{ textAlign: "center", marginBottom: "20px" }}>
-                PATIENT ATTENDANCE REPORT
+                PATIENT ATTENDANCE REPORT - {doctorName}
             </h3>
 
             {/* Summary Cards */}
