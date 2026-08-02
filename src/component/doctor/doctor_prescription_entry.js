@@ -18,6 +18,7 @@ import {
     Alert,
     notification,
     Popover,
+    Checkbox,
 } from "antd";
 import axios from "axios";
 import moment from "moment";
@@ -39,6 +40,7 @@ import Swal from "sweetalert2";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import PharmacyBillModal from "../Pharmacy/bills_view";
+import { useInternalMessage } from "antd/es/message/useMessage";
 
 const { TextArea } = Input;
 const { Option } = Select;
@@ -475,7 +477,9 @@ const DoctorPrescriptionEntry = () => {
     ]);
     const [medicineOptions, setMedicineOptions] = useState([]);
     const [labTests, setLabTests] = useState([]);
-    const [selectedLabTests, setSelectedLabTests] = useState([]);
+    const [selectedLabTests, setSelectedLabTests] = useState([
+        { test_code: "", test_name: "", remarks: "" }
+    ]);
     const [focusedInput, setFocusedInput] = useState(null);
     const [referringDoctors, setReferringDoctors] = useState([]);
     const [department, setDepartment] = useState([]);
@@ -483,10 +487,6 @@ const DoctorPrescriptionEntry = () => {
     const [doctorHistory, setDoctorHistory] = useState([]);
     const [doctorHistoryModalVisible, setDoctorHistoryModalVisible] = useState(false);
     const [doctorHistoryLoading, setDoctorHistoryLoading] = useState(false);
-
-    const labTestValues = React.useMemo(() => {
-        return selectedLabTests.map(test => typeof test === 'string' ? test : (test.test_code || test.id));
-    }, [selectedLabTests]);
 
     // Dynamic Allergies States
     const [allergies, setAllergies] = useState([]);
@@ -535,6 +535,17 @@ const DoctorPrescriptionEntry = () => {
     const [problemTypes, setProblemTypes] = useState([]);
     const [newProblemType, setNewProblemType] = useState(undefined);
     const [newProblemYear, setNewProblemYear] = useState("");
+
+    const [doctorFeesAdd, setDoctorFeesAdd] = useState();
+    const [doctorFeesDisable, setDoctorFeesDisable] = useState();
+
+    useEffect(() => {
+        if (doctorFeesAdd !== undefined) {
+            form.setFieldsValue({
+                doctor_consultation_fees: doctorFeesAdd == 1
+            });
+        }
+    }, [doctorFeesAdd, form]);
 
     const defaultProblemTypes = [
         { value: 'Diabetic', label: 'Diabetic' },
@@ -665,6 +676,7 @@ const DoctorPrescriptionEntry = () => {
     const [listeningField, setListeningField] = useState(null);
     const [recognition, setRecognition] = useState(null);
     const activeFieldRef = React.useRef(null);
+    const activeCallbackRef = React.useRef(null);
     const isProgrammaticDestroy = React.useRef(false);
 
     // Notes autocomplete states
@@ -859,7 +871,7 @@ const DoctorPrescriptionEntry = () => {
         return () => rec.abort();
     }, []);
 
-    const handleListen = (fieldName) => {
+    const handleListen = (fieldName, callback = null) => {
         if (!recognition) {
             message.warning("Speech recognition is not supported in this browser.");
             return;
@@ -869,11 +881,13 @@ const DoctorPrescriptionEntry = () => {
             recognition.stop();
             setListeningField(null);
             activeFieldRef.current = null;
+            activeCallbackRef.current = null;
         } else {
             if (listeningField) {
                 recognition.stop();
             }
             activeFieldRef.current = fieldName;
+            activeCallbackRef.current = callback;
             setListeningField(fieldName);
 
             recognition.onresult = (event) => {
@@ -884,7 +898,11 @@ const DoctorPrescriptionEntry = () => {
                     }
                 }
                 const currentField = activeFieldRef.current;
-                if (currentField && finalTranscript) {
+                const currentCallback = activeCallbackRef.current;
+
+                if (currentCallback && finalTranscript) {
+                    currentCallback(finalTranscript);
+                } else if (currentField && finalTranscript) {
                     const currentText = form.getFieldValue(currentField) || "";
                     form.setFieldsValue({
                         [currentField]: currentText ? `${currentText.trim()} ${finalTranscript.trim()}` : finalTranscript.trim()
@@ -1294,6 +1312,8 @@ const DoctorPrescriptionEntry = () => {
                 setLabTests(res.data.masterData.allLabTests || []);
                 setReferringDoctors(res.data.masterData.referringDoctors || []);
                 setProblemTypes(res.data.masterData.problem_type || []);
+                setDoctorFeesAdd(res.data.masterData.doctor_fees_add);
+                setDoctorFeesDisable(res.data.masterData.doctor_fees_disable);
             }
 
             const rawPmh = res.data.past_history ? res.data.past_history.pmh : (res.data.prescription ? res.data.prescription.pmh : null);
@@ -1378,6 +1398,8 @@ const DoctorPrescriptionEntry = () => {
                     tobacco: res.data.past_history ? res.data.past_history.tobacco : prescription.tobacco,
                     occupation: res.data.past_history ? res.data.past_history.occupation : prescription.occupation,
                     general_examination: prescription.general_examination,
+                    doctor_consultation_fees: prescription.doctor_consultation_fees || false,
+                    consultation_fee_type: prescription.consultation_fee_type || undefined,
                     respiratory: prescription.respiratory,
                     cvs: prescription.cvs,
                     cns: prescription.cns,
@@ -1402,7 +1424,18 @@ const DoctorPrescriptionEntry = () => {
                     setMedicines(loadedMedicines);
                 }
                 if (prescription.lab_tests && prescription.lab_tests.length > 0) {
-                    setSelectedLabTests(prescription.lab_tests);
+                    const loadedTests = prescription.lab_tests.map(test => {
+                        return {
+                            test_code: typeof test === 'string' ? test : (test.test_code || test.id || ""),
+                            test_name: typeof test === 'string' ? test : (test.test_name || test.name || ""),
+                            remarks: typeof test === 'object' ? (test.remarks || "") : ""
+                        };
+                    });
+                    setSelectedLabTests(loadedTests);
+                } else {
+                    setSelectedLabTests([
+                        { test_code: "", test_name: "", remarks: "" }
+                    ]);
                 }
                 if (res.data.past_history && Array.isArray(res.data.past_history.allergies)) {
                     setAllergies(res.data.past_history.allergies);
@@ -1539,6 +1572,27 @@ const DoctorPrescriptionEntry = () => {
             }
             newMedicines[index] = updatedRow;
             return newMedicines;
+        });
+    };
+
+    // Diagnostics addition functions
+    const addDiagnosticRow = () => {
+        setSelectedLabTests([
+            ...selectedLabTests,
+            { test_code: "", test_name: "", remarks: "" }
+        ]);
+    };
+
+    const removeDiagnosticRow = (index) => {
+        const newTests = selectedLabTests.filter((_, i) => i !== index);
+        setSelectedLabTests(newTests);
+    };
+
+    const updateDiagnosticRow = (index, field, value) => {
+        setSelectedLabTests(prevTests => {
+            const newTests = [...prevTests];
+            newTests[index] = { ...newTests[index], [field]: value };
+            return newTests;
         });
     };
 
@@ -2005,6 +2059,55 @@ const DoctorPrescriptionEntry = () => {
         setShowModal(true);
     };
 
+    const handleConsultationFeeChange = (e) => {
+        const isChecked = e.target.checked;
+        const checkValue = isChecked ? 1 : 0;
+
+        Swal.fire({
+            title: "Are you sure?",
+            text: `Do you want to ${isChecked ? "select" : "unselect"} Doctor Consultation Fees?`,
+            icon: "warning",
+            showCancelButton: true,
+            confirmButtonColor: "#3085d6",
+            cancelButtonColor: "#d33",
+            confirmButtonText: "Yes, confirm",
+            cancelButtonText: "Cancel"
+        }).then(async (result) => {
+            if (result.isConfirmed) {
+                try {
+                    const response = await axios.post(`${NODE_BASE_URL}/doctor/update_consultation_fees`, {
+                        patient_id: patient_id,
+                        doctor_id: doctorId,
+                        visit_id: visit_id,
+                        check: checkValue,
+                        username: doctorName,
+                    });
+
+                    console.log('data response', response.data);
+
+                    if (response.data && response.data.success) {
+                        Swal.fire("Success!", response.data.message || "Doctor consultation fees updated successfully.", "success");
+                        setDoctorFeesAdd(isChecked ? 1 : 0);
+                        form.setFieldsValue({ doctor_consultation_fees: isChecked });
+                    } else {
+                        Swal.fire("Error!", response.data?.message || "Failed to update Doctor Consultation Fees.", "error");
+                        setDoctorFeesAdd(!isChecked ? 1 : 0);
+                        form.setFieldsValue({ doctor_consultation_fees: !isChecked });
+                    }
+                } catch (error) {
+                    console.error("Error updating consultation fees:", error);
+                    const errMsg = error.response?.data?.message || "Failed to update Doctor Consultation Fees.";
+                    Swal.fire("Error!", errMsg, "error");
+                    setDoctorFeesAdd(!isChecked ? 1 : 0);
+                    form.setFieldsValue({ doctor_consultation_fees: !isChecked });
+                }
+            } else {
+                setDoctorFeesAdd(!isChecked ? 1 : 0);
+                form.setFieldsValue({ doctor_consultation_fees: !isChecked });
+            }
+        });
+    };
+
     const handleViewPrescriptionRecord = (record) => {
         setSelectedRecord(record);
         setViewRecordModal(true);
@@ -2015,7 +2118,9 @@ const DoctorPrescriptionEntry = () => {
         setMedicines([
             { medicine_code: "", medicine_name: "", dosage: "", frequency: "", duration: "", format: "Tablet", frequency_type: "STANDARD" },
         ]);
-        setSelectedLabTests([]);
+        setSelectedLabTests([
+            { test_code: "", test_name: "", remarks: "" }
+        ]);
         setAllergies([]);
         setMedicalHistory([]);
         setDismissedAllergies([]);
@@ -2133,6 +2238,9 @@ const DoctorPrescriptionEntry = () => {
                 } else if (code === "KeyA" || key === "a") {
                     e.preventDefault();
                     addMedicineRow();
+                } else if (code === "KeyD" || key === "d") {
+                    e.preventDefault();
+                    addDiagnosticRow();
                 } else if (code === "KeyH" || key === "h") {
                     e.preventDefault();
                     fetchPreviousHistory();
@@ -2173,6 +2281,15 @@ const DoctorPrescriptionEntry = () => {
                         : calculateTotalQty(m.frequency, m.duration, m.frequency_type, m.format)
                 }));
 
+            // Validate diagnostics
+            const validLabTests = selectedLabTests
+                .filter((t) => t.test_name && t.test_name.trim() !== "")
+                .map((t) => ({
+                    test_code: t.test_code,
+                    test_name: t.test_name,
+                    remarks: t.remarks || ""
+                }));
+
             const notesText = (values.casuality_notes || "").toLowerCase();
             const filteredMeds = notesMedicines.filter(m => notesText.includes(`#${m.name.toLowerCase()}`));
             const filteredDiag = notesDiagnostics.filter(t => notesText.includes(`@${t.name.toLowerCase()}`));
@@ -2190,7 +2307,7 @@ const DoctorPrescriptionEntry = () => {
                 temperature: values.temperature,
                 weight: values.weight,
                 medicines: validMedicines,
-                lab_tests: selectedLabTests,
+                lab_tests: validLabTests,
 
                 visit_time: values.visit_time,
                 visit_type: values.visit_type,
@@ -2232,7 +2349,9 @@ const DoctorPrescriptionEntry = () => {
                     ? values.next_visit_date.format("YYYY-MM-DD")
                     : null,
                 referral: values.referral,
-                external_reports: externalReports
+                external_reports: externalReports,
+                doctor_consultation_fees: values.doctor_consultation_fees || false,
+                consultation_fee_type: values.consultation_fee_type || ""
             };
 
             await axios.post(
@@ -2301,8 +2420,16 @@ const DoctorPrescriptionEntry = () => {
                 test_name: t.name
             }));
 
+            const validLabTests = selectedLabTests
+                .filter((t) => t.test_name && t.test_name.trim() !== "")
+                .map((t) => ({
+                    test_code: t.test_code,
+                    test_name: t.test_name,
+                    remarks: t.remarks || ""
+                }));
+
             const allPrintDiag = [
-                ...selectedLabTests,
+                ...validLabTests,
                 ...mappedNotesDiag
             ];
 
@@ -2321,7 +2448,7 @@ const DoctorPrescriptionEntry = () => {
                 temperature: values.temperature,
                 weight: values.weight,
                 medicines: validMedicines,
-                lab_tests: selectedLabTests,
+                lab_tests: validLabTests,
 
                 visit_time: values.visit_time,
                 visit_type: values.visit_type,
@@ -2738,18 +2865,35 @@ const DoctorPrescriptionEntry = () => {
 
             // Lab Tests
             if (allPrintDiag.length > 0) {
-                yPos = checkPageBreak(yPos, 10);
+                yPos = checkPageBreak(yPos, 15);
                 doc.setFont("helvetica", "bold");
                 doc.text("Diagnostics:", 10, yPos);
                 yPos += 6;
-                doc.setFont("helvetica", "normal");
-                allPrintDiag.forEach((test) => {
-                    yPos = checkPageBreak(yPos, 5);
-                    const testName = typeof test === 'string' ? test : (test.test_name || test.name || "Unknown");
-                    doc.text(`• ${testName}`, 15, yPos);
-                    yPos += 5;
+
+                autoTable(doc, {
+                    startY: yPos,
+                    head: [["S.No", "Diagnostic / Lab Test Name", "Remarks"]],
+                    body: allPrintDiag.map((test, index) => {
+                        const testName = typeof test === 'string' ? test : (test.test_name || test.name || "Unknown");
+                        const remarks = typeof test === 'object' ? (test.remarks || "-") : "-";
+                        return [
+                            index + 1,
+                            testName,
+                            remarks
+                        ];
+                    }),
+                    theme: 'grid',
+                    headStyles: { fillColor: [245, 245, 245], textColor: [0, 0, 0], fontStyle: 'bold' },
+                    columnStyles: {
+                        0: { cellWidth: 12 },
+                        1: { cellWidth: 'auto' },
+                        2: { cellWidth: 80 }
+                    },
+                    margin: { left: 10, right: 10 },
+                    styles: { fontSize: 9 }
                 });
-                yPos += 4;
+
+                yPos = doc.lastAutoTable.finalY + 10;
             }
 
             // Advice & Plan
@@ -3238,18 +3382,35 @@ const DoctorPrescriptionEntry = () => {
 
             // Lab Tests
             if (allPrintDiag.length > 0) {
-                yPos = checkPageBreak(yPos, 10);
+                yPos = checkPageBreak(yPos, 15);
                 doc.setFont("helvetica", "bold");
                 doc.text("Diagnostics:", 10, yPos);
                 yPos += 6;
-                doc.setFont("helvetica", "normal");
-                allPrintDiag.forEach((test) => {
-                    yPos = checkPageBreak(yPos, 5);
-                    const testName = typeof test === 'string' ? test : (test.test_name || test.name || "Unknown");
-                    doc.text(`• ${testName}`, 15, yPos);
-                    yPos += 5;
+
+                autoTable(doc, {
+                    startY: yPos,
+                    head: [["S.No", "Diagnostic / Lab Test Name", "Remarks"]],
+                    body: allPrintDiag.map((test, index) => {
+                        const testName = typeof test === 'string' ? test : (test.test_name || test.name || "Unknown");
+                        const remarks = typeof test === 'object' ? (test.remarks || "-") : "-";
+                        return [
+                            index + 1,
+                            testName,
+                            remarks
+                        ];
+                    }),
+                    theme: 'grid',
+                    headStyles: { fillColor: [245, 245, 245], textColor: [0, 0, 0], fontStyle: 'bold' },
+                    columnStyles: {
+                        0: { cellWidth: 12 },
+                        1: { cellWidth: 'auto' },
+                        2: { cellWidth: 80 }
+                    },
+                    margin: { left: 10, right: 10 },
+                    styles: { fontSize: 9 }
                 });
-                yPos += 4;
+
+                yPos = doc.lastAutoTable.finalY + 10;
             }
 
             // Advice
@@ -3430,16 +3591,16 @@ const DoctorPrescriptionEntry = () => {
                     >
                         <Row gutter={[16, 16]}>
                             <Col xs={24} sm={8}>
-                                <Form.Item label="Blood Pressure (Systolic / Diastolic)" required>
+                                <Form.Item label="Blood Pressure (Systolic / Diastolic)">
                                     <Row gutter={8}>
                                         <Col span={11}>
-                                            <Form.Item name="bp_systolic" noStyle rules={[{ required: true, message: "Systolic is required" }]}>
+                                            <Form.Item name="bp_systolic" noStyle rules={[{ message: "Systolic is required" }]}>
                                                 <Input placeholder="SYS" suffix="mmHg" className="nav-input" id="bp_systolic" status={getBPSysStatus()} style={getBPSysStyle()} />
                                             </Form.Item>
                                         </Col>
                                         <Col span={2} style={{ textAlign: "center", lineHeight: "32px", fontWeight: "bold" }}>/</Col>
                                         <Col span={11}>
-                                            <Form.Item name="bp_diastolic" noStyle rules={[{ required: true, message: "Diastolic is required" }]}>
+                                            <Form.Item name="bp_diastolic" noStyle rules={[{ message: "Diastolic is required" }]}>
                                                 <Input placeholder="DIA" suffix="mmHg" className="nav-input" id="bp_diastolic" status={getBPDiaStatus()} style={getBPDiaStyle()} />
                                             </Form.Item>
                                         </Col>
@@ -3447,12 +3608,12 @@ const DoctorPrescriptionEntry = () => {
                                 </Form.Item>
                             </Col>
                             <Col xs={24} sm={8}>
-                                <Form.Item label="Pulse Rate" name="pulse" rules={[{ required: true, message: "Pulse rate is required" }]}>
+                                <Form.Item label="Pulse Rate" name="pulse" rules={[{ message: "Pulse rate is required" }]}>
                                     <Input placeholder="72" suffix="bpm" className="nav-input" id="pulse" status={getPulseStatus()} style={getPulseStyle()} />
                                 </Form.Item>
                             </Col>
                             <Col xs={24} sm={8}>
-                                <Form.Item label="SpO₂" name="spo2" rules={[{ required: true, message: "SpO2 is required" }]}>
+                                <Form.Item label="SpO₂" name="spo2" rules={[{ message: "SpO2 is required" }]}>
                                     <Input placeholder="98" suffix="%" className="nav-input" id="spo2" status={getSpo2Status()} style={getSpo2Style()} />
                                 </Form.Item>
                             </Col>
@@ -3672,7 +3833,23 @@ const DoctorPrescriptionEntry = () => {
                         </Row>
                         <Row gutter={[16, 16]}>
                             <Col span={24}>
-                                <Form.Item label="General Examination" name="general_examination">
+                                <Form.Item
+                                    label={
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+                                            <span>General Examination</span>
+                                            <Button
+                                                type="text"
+                                                size="small"
+                                                icon={<AudioOutlined style={{ color: listeningField === "general_examination" ? "#ff4d4f" : "#1890ff" }} />}
+                                                onClick={() => handleListen("general_examination")}
+                                                title="Voice Dictation"
+                                            >
+                                                {listeningField === "general_examination" ? "Listening..." : "Dictate"}
+                                            </Button>
+                                        </div>
+                                    }
+                                    name="general_examination"
+                                >
                                     <TextArea rows={3} placeholder="Appearance, pallor, icterus, cyanosis, edema..." className="nav-input" id="general_examination" />
                                 </Form.Item>
                             </Col>
@@ -3682,31 +3859,111 @@ const DoctorPrescriptionEntry = () => {
                     <SectionCard title="Systemic Examination" color={COLORS.systemic} icon="🫁">
                         <Row gutter={[16, 16]}>
                             <Col xs={24} md={12}>
-                                <Form.Item label="Chest / Respiratory System" name="respiratory">
+                                <Form.Item
+                                    label={
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+                                            <span>Chest / Respiratory System</span>
+                                            <Button
+                                                type="text"
+                                                size="small"
+                                                icon={<AudioOutlined style={{ color: listeningField === "respiratory" ? "#ff4d4f" : "#1890ff" }} />}
+                                                onClick={() => handleListen("respiratory")}
+                                                title="Voice Dictation"
+                                            >
+                                                {listeningField === "respiratory" ? "Listening..." : "Dictate"}
+                                            </Button>
+                                        </div>
+                                    }
+                                    name="respiratory"
+                                >
                                     <TextArea rows={3} placeholder="Air entry, breath sounds, wheeze..." className="nav-input" id="respiratory" />
                                 </Form.Item>
                             </Col>
                             <Col xs={24} md={12}>
-                                <Form.Item label="CVS / Cardiac System" name="cvs">
+                                <Form.Item
+                                    label={
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+                                            <span>CVS / Cardiac System</span>
+                                            <Button
+                                                type="text"
+                                                size="small"
+                                                icon={<AudioOutlined style={{ color: listeningField === "cvs" ? "#ff4d4f" : "#1890ff" }} />}
+                                                onClick={() => handleListen("cvs")}
+                                                title="Voice Dictation"
+                                            >
+                                                {listeningField === "cvs" ? "Listening..." : "Dictate"}
+                                            </Button>
+                                        </div>
+                                    }
+                                    name="cvs"
+                                >
                                     <TextArea rows={3} placeholder="Heart sounds, murmurs, rhythm..." className="nav-input" id="cvs" />
                                 </Form.Item>
                             </Col>
                         </Row>
                         <Row gutter={[16, 16]}>
                             <Col xs={24} md={12}>
-                                <Form.Item label="CNS / Neuro Systems" name="cns">
+                                <Form.Item
+                                    label={
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+                                            <span>CNS / Neuro Systems</span>
+                                            <Button
+                                                type="text"
+                                                size="small"
+                                                icon={<AudioOutlined style={{ color: listeningField === "cns" ? "#ff4d4f" : "#1890ff" }} />}
+                                                onClick={() => handleListen("cns")}
+                                                title="Voice Dictation"
+                                            >
+                                                {listeningField === "cns" ? "Listening..." : "Dictate"}
+                                            </Button>
+                                        </div>
+                                    }
+                                    name="cns"
+                                >
                                     <TextArea rows={3} placeholder="Reflexes, cranial nerves, conscious level..." className="nav-input" id="cns" />
                                 </Form.Item>
                             </Col>
                             <Col xs={24} md={12}>
-                                <Form.Item label="P/A (Per Abdomen)" name="pa">
+                                <Form.Item
+                                    label={
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+                                            <span>P/A (Per Abdomen)</span>
+                                            <Button
+                                                type="text"
+                                                size="small"
+                                                icon={<AudioOutlined style={{ color: listeningField === "pa" ? "#ff4d4f" : "#1890ff" }} />}
+                                                onClick={() => handleListen("pa")}
+                                                title="Voice Dictation"
+                                            >
+                                                {listeningField === "pa" ? "Listening..." : "Dictate"}
+                                            </Button>
+                                        </div>
+                                    }
+                                    name="pa"
+                                >
                                     <TextArea rows={3} placeholder="Soft/rigid/tender, organomegaly, guarding..." className="nav-input" id="pa" />
                                 </Form.Item>
                             </Col>
                         </Row>
                         <Row gutter={[16, 16]}>
                             <Col span={24}>
-                                <Form.Item label="Others (Systemic Exam)" name="systemic_others">
+                                <Form.Item
+                                    label={
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+                                            <span>Others (Systemic Exam)</span>
+                                            <Button
+                                                type="text"
+                                                size="small"
+                                                icon={<AudioOutlined style={{ color: listeningField === "systemic_others" ? "#ff4d4f" : "#1890ff" }} />}
+                                                onClick={() => handleListen("systemic_others")}
+                                                title="Voice Dictation"
+                                            >
+                                                {listeningField === "systemic_others" ? "Listening..." : "Dictate"}
+                                            </Button>
+                                        </div>
+                                    }
+                                    name="systemic_others"
+                                >
                                     <TextArea rows={2} placeholder="Musculoskeletal, skin, or other observations..." className="nav-input" id="systemic_others" />
                                 </Form.Item>
                             </Col>
@@ -3767,7 +4024,23 @@ const DoctorPrescriptionEntry = () => {
                         </Row>
                         <Row gutter={[16, 16]}>
                             <Col span={24}>
-                                <Form.Item label="Allergy / Reaction Details" name="allergy_notes">
+                                <Form.Item
+                                    label={
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+                                            <span>Allergy / Reaction Details</span>
+                                            <Button
+                                                type="text"
+                                                size="small"
+                                                icon={<AudioOutlined style={{ color: listeningField === "allergy_notes" ? "#ff4d4f" : "#1890ff" }} />}
+                                                onClick={() => handleListen("allergy_notes")}
+                                                title="Voice Dictation"
+                                            >
+                                                {listeningField === "allergy_notes" ? "Listening..." : "Dictate"}
+                                            </Button>
+                                        </div>
+                                    }
+                                    name="allergy_notes"
+                                >
                                     <TextArea rows={2} placeholder="Describe reactions: rash, anaphylaxis, etc." className="nav-input" id="allergy_notes" />
                                 </Form.Item>
                             </Col>
@@ -3777,7 +4050,23 @@ const DoctorPrescriptionEntry = () => {
                     <SectionCard title="Medical History" color={COLORS.history} icon="📂">
                         <Row gutter={[16, 16]}>
                             <Col span={24}>
-                                <Form.Item label="Past Medical History (PMH) -- old" name="pmh_general">
+                                <Form.Item
+                                    label={
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+                                            <span>Past Medical History (PMH) -- old</span>
+                                            <Button
+                                                type="text"
+                                                size="small"
+                                                icon={<AudioOutlined style={{ color: listeningField === "pmh_general" ? "#ff4d4f" : "#1890ff" }} />}
+                                                onClick={() => handleListen("pmh_general")}
+                                                title="Voice Dictation"
+                                            >
+                                                {listeningField === "pmh_general" ? "Listening..." : "Dictate"}
+                                            </Button>
+                                        </div>
+                                    }
+                                    name="pmh_general"
+                                >
                                     <TextArea rows={3} placeholder="Diabetes, Hypertension, Asthma, Prior hospitalisations..." className="nav-input" id="pmh_general" />
                                 </Form.Item>
                             </Col>
@@ -3843,13 +4132,30 @@ const DoctorPrescriptionEntry = () => {
                                             />
                                         </Col>
                                         <Col span={24} style={{ marginTop: "4px" }}>
-                                            <TextArea
-                                                rows={2}
-                                                placeholder={`Enter details or notes for ${item.problem_type}...`}
-                                                value={item.comments || ""}
-                                                onChange={(e) => handleUpdateComments(index, e.target.value)}
-                                                className="nav-input"
-                                            />
+                                            <div style={{ display: "flex", flexDirection: "column" }}>
+                                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
+                                                    <span style={{ fontSize: "12px", color: "#666" }}>Notes</span>
+                                                    <Button
+                                                        type="text"
+                                                        size="small"
+                                                        icon={<AudioOutlined style={{ color: listeningField === `pmh_comment_${index}` ? "#ff4d4f" : "#1890ff" }} />}
+                                                        onClick={() => handleListen(`pmh_comment_${index}`, (transcript) => {
+                                                            const curVal = item.comments || "";
+                                                            handleUpdateComments(index, curVal ? `${curVal.trim()} ${transcript.trim()}` : transcript.trim());
+                                                        })}
+                                                        title="Voice Dictation"
+                                                    >
+                                                        {listeningField === `pmh_comment_${index}` ? "Listening..." : "Dictate"}
+                                                    </Button>
+                                                </div>
+                                                <TextArea
+                                                    rows={2}
+                                                    placeholder={`Enter details or notes for ${item.problem_type}...`}
+                                                    value={item.comments || ""}
+                                                    onChange={(e) => handleUpdateComments(index, e.target.value)}
+                                                    className="nav-input"
+                                                />
+                                            </div>
                                         </Col>
                                     </Row>
                                 </div>
@@ -3861,24 +4167,88 @@ const DoctorPrescriptionEntry = () => {
                         )}
                         <Row gutter={[16, 16]}>
                             <Col xs={24} sm={12}>
-                                <Form.Item label="Surgical History" name="surgical">
+                                <Form.Item
+                                    label={
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+                                            <span>Surgical History</span>
+                                            <Button
+                                                type="text"
+                                                size="small"
+                                                icon={<AudioOutlined style={{ color: listeningField === "surgical" ? "#ff4d4f" : "#1890ff" }} />}
+                                                onClick={() => handleListen("surgical")}
+                                                title="Voice Dictation"
+                                            >
+                                                {listeningField === "surgical" ? "Listening..." : "Dictate"}
+                                            </Button>
+                                        </div>
+                                    }
+                                    name="surgical"
+                                >
                                     <TextArea rows={3} placeholder="Previous surgeries, procedures, dates..." className="nav-input" id="surgical" />
                                 </Form.Item>
                             </Col>
                             <Col xs={24} sm={12}>
-                                <Form.Item label="Family History" name="family">
+                                <Form.Item
+                                    label={
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+                                            <span>Family History</span>
+                                            <Button
+                                                type="text"
+                                                size="small"
+                                                icon={<AudioOutlined style={{ color: listeningField === "family" ? "#ff4d4f" : "#1890ff" }} />}
+                                                onClick={() => handleListen("family")}
+                                                title="Voice Dictation"
+                                            >
+                                                {listeningField === "family" ? "Listening..." : "Dictate"}
+                                            </Button>
+                                        </div>
+                                    }
+                                    name="family"
+                                >
                                     <TextArea rows={3} placeholder="Diabetes, Heart disease, Hypertension in family..." className="nav-input" id="family" />
                                 </Form.Item>
                             </Col>
                         </Row>
                         <Row gutter={[16, 16]}>
                             <Col xs={24} sm={12}>
-                                <Form.Item label="Immunization History" name="immunization">
+                                <Form.Item
+                                    label={
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+                                            <span>Immunization History</span>
+                                            <Button
+                                                type="text"
+                                                size="small"
+                                                icon={<AudioOutlined style={{ color: listeningField === "immunization" ? "#ff4d4f" : "#1890ff" }} />}
+                                                onClick={() => handleListen("immunization")}
+                                                title="Voice Dictation"
+                                            >
+                                                {listeningField === "immunization" ? "Listening..." : "Dictate"}
+                                            </Button>
+                                        </div>
+                                    }
+                                    name="immunization"
+                                >
                                     <TextArea rows={2} placeholder="COVID, Hepatitis B, Tetanus status..." className="nav-input" id="immunization" />
                                 </Form.Item>
                             </Col>
                             <Col xs={24} sm={12}>
-                                <Form.Item label="Menstrual / Obstetric History" name="menstrual">
+                                <Form.Item
+                                    label={
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+                                            <span>Menstrual / Obstetric History</span>
+                                            <Button
+                                                type="text"
+                                                size="small"
+                                                icon={<AudioOutlined style={{ color: listeningField === "menstrual" ? "#ff4d4f" : "#1890ff" }} />}
+                                                onClick={() => handleListen("menstrual")}
+                                                title="Voice Dictation"
+                                            >
+                                                {listeningField === "menstrual" ? "Listening..." : "Dictate"}
+                                            </Button>
+                                        </div>
+                                    }
+                                    name="menstrual"
+                                >
                                     <TextArea rows={2} placeholder="LMP, cycle regularity, G/P/A status..." className="nav-input" id="menstrual" />
                                 </Form.Item>
                             </Col>
@@ -4211,6 +4581,24 @@ const DoctorPrescriptionEntry = () => {
 
                     <SectionCard title="Patient Alert / Notification Board" color="#1890ff" icon="🔔">
                         <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                <span style={{ fontSize: "14px", fontWeight: 600 }}>New Alert / Instruction</span>
+                                <Button
+                                    type="text"
+                                    size="small"
+                                    icon={<AudioOutlined style={{ color: listeningField === "new_notification_input" ? "#ff4d4f" : "#1890ff" }} />}
+                                    onClick={() => handleListen("new_notification_input", (transcript) => {
+                                        const textarea = document.getElementById("new_notification_input");
+                                        if (textarea) {
+                                            const curVal = textarea.value || "";
+                                            textarea.value = curVal ? `${curVal.trim()} ${transcript.trim()}` : transcript.trim();
+                                        }
+                                    })}
+                                    title="Voice Dictation"
+                                >
+                                    {listeningField === "new_notification_input" ? "Listening..." : "Dictate"}
+                                </Button>
+                            </div>
                             <TextArea
                                 id="new_notification_input"
                                 rows={2}
@@ -4713,41 +5101,117 @@ const DoctorPrescriptionEntry = () => {
 
                     </SectionCard>
 
-                    {/* Lab Tests Card */}
-                    <SectionCard title="Diagnostics" color={COLORS.visit} icon="🧪">
-                        <Select
-                            mode="multiple"
-                            className="nav-input"
-                            style={{ width: "100%" }}
-                            placeholder="Select lab tests"
-                            value={labTestValues}
-                            onChange={(values, options) => {
-                                const formattedTests = Array.isArray(options) ? options.map(opt => ({
-                                    test_code: opt.value,
-                                    test_name: opt.children
-                                })) : [];
-
-                                setSelectedLabTests(formattedTests);
-                            }}
-                            optionFilterProp="children"
-                            showSearch
-                            filterOption={(input, option) =>
-                                (option.children || '').toLowerCase().includes(input.toLowerCase())
-                            }
-                        >
-                            {labTests.map((test) => (
-                                <Option key={test.id} value={test.id}>
-                                    {test.name}
-                                </Option>
-                            ))}
-                        </Select>
+                    {/* Diagnostics Card */}
+                    <SectionCard
+                        title="Diagnostics"
+                        color={COLORS.visit}
+                        icon="🧪"
+                        extra={
+                            <Button
+                                type="dashed"
+                                style={{ color: "#FFF", borderColor: "#FFF", background: "transparent" }}
+                                icon={<PlusOutlined />}
+                                onClick={addDiagnosticRow}
+                                title="Shortcut: Alt + D"
+                            >
+                                Add Diagnostic (Alt+D)
+                            </Button>
+                        }
+                    >
+                        <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+                            <table className="table table-bordered" style={{ width: "100%", minWidth: "700px", borderCollapse: "collapse" }}>
+                                <thead>
+                                    <tr style={{ background: "#f5f5f5" }}>
+                                        <th style={{ padding: "8px", border: "1px solid #ddd" }}>Diagnostic / Lab Test Name</th>
+                                        <th style={{ padding: "8px", border: "1px solid #ddd", width: "45%" }}>Remarks</th>
+                                        <th style={{ padding: "8px", border: "1px solid #ddd", width: "8%", textAlign: "center" }}>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {selectedLabTests.length === 0 ? (
+                                        <tr>
+                                            <td colSpan="3" style={{ textAlign: "center", padding: "12px", color: "#8c8c8c" }}>
+                                                No diagnostics added. Click "Add Diagnostic" to prescribe.
+                                            </td>
+                                        </tr>
+                                    ) : (
+                                        selectedLabTests.map((test, index) => (
+                                            <tr key={index}>
+                                                <td style={{ padding: "6px", border: "1px solid #ddd" }}>
+                                                    <Select
+                                                        showSearch
+                                                        placeholder="Search lab tests"
+                                                        className="nav-input"
+                                                        style={{ width: "100%" }}
+                                                        value={test.test_name || undefined}
+                                                        onChange={(value, option) => {
+                                                            setSelectedLabTests(prevTests => {
+                                                                const newTests = [...prevTests];
+                                                                newTests[index] = {
+                                                                    ...newTests[index],
+                                                                    test_name: value,
+                                                                    test_code: option?.key || ""
+                                                                };
+                                                                return newTests;
+                                                            });
+                                                        }}
+                                                        optionFilterProp="children"
+                                                        filterOption={(input, option) =>
+                                                            (option.children || '').toLowerCase().includes(input.toLowerCase())
+                                                        }
+                                                    >
+                                                        {labTests.map((item) => (
+                                                            <Option key={item.id} value={item.name}>
+                                                                {item.name}
+                                                            </Option>
+                                                        ))}
+                                                    </Select>
+                                                </td>
+                                                <td style={{ padding: "6px", border: "1px solid #ddd" }}>
+                                                    <Input
+                                                        placeholder="Remarks"
+                                                        className="nav-input"
+                                                        value={test.remarks || ""}
+                                                        onChange={(e) => updateDiagnosticRow(index, "remarks", e.target.value)}
+                                                    />
+                                                </td>
+                                                <td style={{ padding: "6px", border: "1px solid #ddd", textAlign: "center" }}>
+                                                    <Button
+                                                        type="text"
+                                                        danger
+                                                        icon={<DeleteOutlined />}
+                                                        onClick={() => removeDiagnosticRow(index)}
+                                                    />
+                                                </td>
+                                            </tr>
+                                        ))
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
                     </SectionCard>
 
                     {/* Advice & Referral Details */}
                     <SectionCard title="Management Plan" color={COLORS.plan} icon="📋">
                         <Row gutter={[16, 16]}>
                             <Col span={24}>
-                                <Form.Item label="Advice" name="diet_advice">
+                                <Form.Item
+                                    label={
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+                                            <span>Advice</span>
+                                            <Button
+                                                type="text"
+                                                size="small"
+                                                icon={<AudioOutlined style={{ color: listeningField === "diet_advice" ? "#ff4d4f" : "#1890ff" }} />}
+                                                onClick={() => handleListen("diet_advice")}
+                                                title="Voice Dictation"
+                                            >
+                                                {listeningField === "diet_advice" ? "Listening..." : "Dictate"}
+                                            </Button>
+                                        </div>
+                                    }
+                                    name="diet_advice"
+                                >
                                     <TextArea rows={3} placeholder="Advice & Recommendations" className="nav-input" id="diet_advice" />
                                 </Form.Item>
                             </Col>
@@ -5175,24 +5639,60 @@ const DoctorPrescriptionEntry = () => {
                 style={{ marginBottom: "15px" }}
             >
                 <Row gutter={[16, 16]}>
-                    <Col xs={24} sm={12} md={6}>
+                    <Col xs={24} sm={12} md={5}>
                         <strong>Patient ID:</strong> {patientInfo?.patient_id}
                     </Col>
-                    <Col xs={24} sm={12} md={6}>
+                    <Col xs={24} sm={12} md={5}>
                         <strong>Name:</strong> {patientInfo?.first_name} {patientInfo?.last_name}
                     </Col>
-                    <Col xs={24} sm={12} md={6}>
+                    <Col xs={24} sm={12} md={5}>
                         <strong>Age/Gender:</strong> {patientInfo?.age} / {patientInfo?.gender}
                     </Col>
-                    <Col xs={24} sm={12} md={6}>
+                    <Col xs={24} sm={12} md={5}>
                         <strong>Phone:</strong> {patientInfo?.mobile_number}
+                    </Col>
+                    <Col xs={24} sm={12} md={4}>
+                        <strong>Visit No:</strong> {patientInfo?.visit_id}
                     </Col>
                 </Row>
             </Card>
 
             {/* Form & Tabs */}
             <Form form={form} layout="vertical" preserve={true} onFinish={handleSavePrescription}>
-                <Tabs activeKey={activeTabKey} onChange={setActiveTabKey} items={tabItems} style={{ background: "#fff", padding: "16px", borderRadius: "8px", boxShadow: "0 2px 8px rgba(0,0,0,0.05)" }} />
+                <Tabs
+                    activeKey={activeTabKey}
+                    onChange={setActiveTabKey}
+                    items={tabItems}
+                    tabBarExtraContent={
+                        <div style={{ display: "flex", alignItems: "center", gap: "10px", paddingRight: "8px", flexWrap: "wrap" }}>
+                            <Form.Item name="doctor_consultation_fees" valuePropName="checked" noStyle style={{ marginBottom: 0 }}>
+                                <Checkbox
+                                    onChange={handleConsultationFeeChange}
+                                    style={{ fontWeight: "800", color: "#333", fontSize: "14px" }}
+                                    checked={doctorFeesAdd == 1 ? true : false}
+                                    disabled={doctorFeesDisable == 1 ? true : false}
+                                >
+                                    Doctor Consultation Fees
+                                </Checkbox>
+                            </Form.Item>
+                            {/* <Form.Item name="consultation_fee_type" noStyle style={{ marginBottom: 0 }}>
+                                <Select
+                                    placeholder="Select Type"
+                                    allowClear
+                                    style={{ width: 160 }}
+                                    size="small"
+                                >
+                                    <Option value="First Visit">First Visit</Option>
+                                    <Option value="Follow-up">Follow-up</Option>
+                                    <Option value="Emergency">Emergency</Option>
+                                    <Option value="Specialist">Specialist</Option>
+                                    <Option value="Free">Free</Option>
+                                </Select>
+                            </Form.Item> */}
+                        </div>
+                    }
+                    style={{ background: "#fff", padding: "16px", borderRadius: "8px", boxShadow: "0 2px 8px rgba(0,0,0,0.05)" }}
+                />
 
                 {/* Form Actions */}
                 <Row gutter={[16, 16]} style={{ marginTop: "20px" }}>
@@ -5619,11 +6119,28 @@ const DoctorPrescriptionEntry = () => {
                                 return (
                                     <div style={{ marginBottom: '15px' }}>
                                         <strong>Diagnostics:</strong><br />
-                                        <ul style={{ paddingLeft: '20px', marginBottom: 0 }}>
-                                            {allDiag.map((test, i) => (
-                                                <li key={i}>{typeof test === 'string' ? test : (test.test_name || test.name || "Unknown")}</li>
-                                            ))}
-                                        </ul>
+                                        <table style={{ width: '100%', marginTop: '10px', borderCollapse: 'collapse', fontSize: '14px' }} border="1" cellPadding="5">
+                                            <thead>
+                                                <tr style={{ backgroundColor: '#f5f5f5', textAlign: 'left' }}>
+                                                    <th style={{ width: '10%' }}>S.No</th>
+                                                    <th style={{ width: '55%' }}>Diagnostic / Lab Test Name</th>
+                                                    <th style={{ width: '35%' }}>Remarks</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {allDiag.map((test, i) => {
+                                                    const testName = typeof test === 'string' ? test : (test.test_name || test.name || "Unknown");
+                                                    const remarks = typeof test === 'object' ? (test.remarks || "-") : "-";
+                                                    return (
+                                                        <tr key={i}>
+                                                            <td>{i + 1}</td>
+                                                            <td>{testName}</td>
+                                                            <td>{remarks}</td>
+                                                        </tr>
+                                                    );
+                                                })}
+                                            </tbody>
+                                        </table>
                                     </div>
                                 );
                             }
@@ -5915,6 +6432,19 @@ const DoctorPrescriptionEntry = () => {
                                                     style={{ width: '180px', resize: 'none' }}
                                                 />
                                                 <Button
+                                                    type="text"
+                                                    size="small"
+                                                    icon={<AudioOutlined style={{ color: listeningField === `lab_remark_${record.id}` ? "#ff4d4f" : "#1890ff" }} />}
+                                                    onClick={() => handleListen(`lab_remark_${record.id}`, (transcript) => {
+                                                        const curVal = remarkVal || "";
+                                                        setEditingRemarks({
+                                                            ...editingRemarks,
+                                                            [record.id]: curVal ? `${curVal.trim()} ${transcript.trim()}` : transcript.trim()
+                                                        });
+                                                    })}
+                                                    title="Voice Dictation"
+                                                />
+                                                <Button
                                                     type="primary"
                                                     size="small"
                                                     style={{ backgroundColor: '#1890ff', borderColor: '#1890ff' }}
@@ -6204,6 +6734,19 @@ const DoctorPrescriptionEntry = () => {
                                                     style={{ width: '180px', resize: 'none' }}
                                                 />
                                                 <Button
+                                                    type="text"
+                                                    size="small"
+                                                    icon={<AudioOutlined style={{ color: listeningField === `xray_remark_${record.id}` ? "#ff4d4f" : "#1890ff" }} />}
+                                                    onClick={() => handleListen(`xray_remark_${record.id}`, (transcript) => {
+                                                        const curVal = remarkVal || "";
+                                                        setEditingRemarks({
+                                                            ...editingRemarks,
+                                                            [record.id]: curVal ? `${curVal.trim()} ${transcript.trim()}` : transcript.trim()
+                                                        });
+                                                    })}
+                                                    title="Voice Dictation"
+                                                />
+                                                <Button
                                                     type="primary"
                                                     size="small"
                                                     style={{ backgroundColor: '#722ed1', borderColor: '#722ed1' }}
@@ -6491,6 +7034,19 @@ const DoctorPrescriptionEntry = () => {
                                                     style={{ width: '180px', resize: 'none' }}
                                                 />
                                                 <Button
+                                                    type="text"
+                                                    size="small"
+                                                    icon={<AudioOutlined style={{ color: listeningField === `scan_remark_${record.id}` ? "#ff4d4f" : "#1890ff" }} />}
+                                                    onClick={() => handleListen(`scan_remark_${record.id}`, (transcript) => {
+                                                        const curVal = remarkVal || "";
+                                                        setEditingRemarks({
+                                                            ...editingRemarks,
+                                                            [record.id]: curVal ? `${curVal.trim()} ${transcript.trim()}` : transcript.trim()
+                                                        });
+                                                    })}
+                                                    title="Voice Dictation"
+                                                />
+                                                <Button
                                                     type="primary"
                                                     size="small"
                                                     style={{ backgroundColor: '#1890ff', borderColor: '#1890ff' }}
@@ -6730,6 +7286,19 @@ const DoctorPrescriptionEntry = () => {
                                                 }}
                                                 autoSize={{ minRows: 1, maxRows: 6 }}
                                                 style={{ width: '180px', resize: 'none' }}
+                                            />
+                                            <Button
+                                                type="text"
+                                                size="small"
+                                                icon={<AudioOutlined style={{ color: listeningField === `external_remark_${record.id}` ? "#ff4d4f" : "#1890ff" }} />}
+                                                onClick={() => handleListen(`external_remark_${record.id}`, (transcript) => {
+                                                    const curVal = remarkVal || "";
+                                                    setEditingRemarks({
+                                                        ...editingRemarks,
+                                                        [record.id]: curVal ? `${curVal.trim()} ${transcript.trim()}` : transcript.trim()
+                                                    });
+                                                })}
+                                                title="Voice Dictation"
                                             />
                                             <Button
                                                 type="primary"

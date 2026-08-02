@@ -225,16 +225,16 @@ const OpenVisit = () => {
               <td>{moment(record.created_at).format("DD-MM-YYYY")}</td>
               <td>
                 <div style={{ textAlign: 'center' }}>
-                  <Button
+                  {/* <Button
                     size="small"
                     style={{ backgroundColor: "#050098ff", color: "white" }}
                     onClick={(e) => {
                       handleMenuClick(e);
-                      navigate(`/Billing/Appointment/${record.patient_id}/${record.visit_id}`);
+                      navigate(`/Billing/Appointment_new/${record.patient_id}/${record.visit_id}`);
                     }}
                   >
                     <EyeOutlined />View
-                  </Button>
+                  </Button> */}
                   <Button
                     size="small"
                     style={{ backgroundColor: "#050098ff", color: "white" }}
@@ -243,7 +243,7 @@ const OpenVisit = () => {
                       navigate(`/Billing/Appointment_new/${record.patient_id}`);
                     }}
                   >
-                    <EyeOutlined />View New
+                    <EyeOutlined />View
                   </Button>
                 </div>
               </td>

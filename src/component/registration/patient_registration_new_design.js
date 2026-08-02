@@ -508,7 +508,12 @@ const PatientRegistration = () => {
 
     const handleDoctorFeesChange = (value) => {
         if (value === 'Yes') {
-            form.setFieldsValue({ c_fees: 150 });
+
+            axios.get(NODE_BASE_URL + '/doctor/fetchDoctorFee').then((response) => {
+                // console.log(response.data);
+                form.setFieldsValue({ c_fees: response.data.c_fees });
+            })
+
         } else {
             form.setFieldsValue({ c_fees: 0 });
         }

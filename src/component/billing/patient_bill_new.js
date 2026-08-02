@@ -51,6 +51,7 @@ const Billing = () => {
   const [serviceItems, setServiceItems] = useState([]);
   const [selectedService, setSelectedService] = useState('');
   const [quantity, setQuantity] = useState(1);
+  const [normalremarks, setNormalRemarks] = useState('');
   const [normalOrderDate, setNormalOrderDate] = useState(dayjs());
   const [orderDateDoctor, setOrderDateDoctor] = useState(dayjs());
   const [orderDate, setOrderDate] = useState(new Date().toISOString().split('T')[0]);
@@ -123,6 +124,7 @@ const Billing = () => {
   const normal_date = useRef(null);
   const normal_qty = useRef(null);
   const normal_click = useRef(null);
+  const remarks_ref = useRef(null);
 
   const docter_docter = useRef(null);
   const docter_consultation = useRef(null);
@@ -482,6 +484,7 @@ const Billing = () => {
         rate_plan: billData.rate_plan,
         username: username,
         access_group: access_group,
+        normalremarks: normalremarks,
       });
 
 
@@ -527,6 +530,7 @@ const Billing = () => {
         rate_plan: billData.rate_plan,
         username: username,
         access_group: access_group,
+        normalremarks: test.remarks,
       });
 
       setOrders(response.data);
@@ -568,6 +572,7 @@ const Billing = () => {
           rate_plan: billData.rate_plan,
           username: username,
           access_group: access_group,
+          normalremarks: test.remarks,
         });
         setOrders(response.data);
         calculateTotals(response.data);
@@ -1120,6 +1125,7 @@ const Billing = () => {
               <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Code</th>
               <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Description</th>
               <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Details</th>
+              <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Remarks</th>
               <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Rate</th>
               <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Qty</th>
               <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Discount</th>
@@ -1137,6 +1143,7 @@ const Billing = () => {
                 <td></td>
                 <td>{order.act_description}</td>
                 <td>{order.act_remarks}</td>
+                <td>{order.remarks}</td>
                 <td>{order.act_rate}</td>
                 <td>{order.act_quantity}</td>
                 <td></td>
@@ -1591,7 +1598,10 @@ const Billing = () => {
                       return labTestsList.map((test, index) => (
                         <tr key={index}>
                           <td>{test.test_code}</td>
-                          <td>{test.test_name}</td>
+                          <td>
+                            {test.test_name}
+                            {test.remarks && <span style={{ marginLeft: "8px", fontStyle: "italic", color: "#666" }}>({test.remarks})</span>}
+                          </td>
                           <td>
                             <Button
                               type="primary"
@@ -1628,6 +1638,7 @@ const Billing = () => {
                   <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Code</th>
                   <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Description</th>
                   <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Details</th>
+                  <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Remarks</th>
                   <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Rate</th>
                   <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Qty</th>
                   <th style={{ backgroundColor: '#217226eb', color: '#F9F9F9', fontWeight: 'bold' }}>Discount</th>
@@ -1646,6 +1657,7 @@ const Billing = () => {
                     <td></td>
                     <td>{order.act_description}</td>
                     <td>{order.act_remarks}</td>
+                    <td>{order.remarks}</td>
                     <td>{order.act_rate}</td>
                     <td>{order.act_quantity}</td>
                     <td></td>
@@ -1671,7 +1683,7 @@ const Billing = () => {
               </tbody>
               <tfoot>
                 <tr>
-                  <td colspan={11}><b style={{ float: 'right' }}>Total Amount :</b></td>
+                  <td colspan={12}><b style={{ float: 'right' }}>Total Amount :</b></td>
                   <td colspan={2}>{orders.reduce((acc, curr) => acc + parseFloat(curr.amount || 0), 0).toFixed(2)}</td>
                 </tr>
               </tfoot>
@@ -1774,8 +1786,21 @@ const Billing = () => {
                   step="0.1"
                   maxLength="5"
                   ref={normal_qty}
-                  onKeyDown={(e) => handleKeydownNormal(e, normal_click, normal_date)}
+                  onKeyDown={(e) => handleKeydownNormal(e, remarks_ref, normal_date)}
                   required
+                />
+              </div>
+
+              <div className="col-md-4">
+                <label style={{ fontWeight: 'bold' }}>Remarks:</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  value={normalremarks}
+                  onChange={(e) => setNormalRemarks(e.target.value)}
+                  maxLength={255}
+                  ref={remarks_ref}
+                  onKeyDown={(e) => handleKeydownNormal(e, normal_click, normal_qty)}
                 />
               </div>
 

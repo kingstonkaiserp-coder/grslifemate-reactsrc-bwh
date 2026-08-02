@@ -276,13 +276,12 @@ const PatientVisitDetail = () => {
 
   const isIP = patientData.visit_id?.startsWith('IP');
   const isPending = patientData.visit_status?.[0]?.status === 'pending';
+  const visitStatus = patientData.admission_date?.[0]?.status || patientData.visit_status?.[0]?.status || 'pending';
   const isDischargeDisabled = !(
-    totalBill - totalPaid === 0 &&
-    isIP &&
-    advanceBalance === 0 &&
-    patientData.admission_date?.[0]?.status === 'pending'
+    (totalBill - totalPaid - totalCredit) === 0 &&
+    visitStatus === 'pending'
   );
-  const ipStatus = patientData.admission_date?.[0]?.status === 'closed' && isIP;
+  const ipStatus = visitStatus === 'closed';
 
 
 

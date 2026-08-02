@@ -94,22 +94,6 @@ const LabReportForm = () => {
 
   let globalTextareaIndex = 0;
 
-  // const handleKeyDown = useCallback((currentIndex, e) => {
-  //     if (e.key === 'Enter') {
-  //       e.preventDefault();
-
-  //       const nextIndex = currentIndex + 1;
-  //       const nextRef = textareaRefs.current.get(nextIndex); // Get from Map
-
-  //       if (nextRef) {
-  //         nextRef.focus();
-  //       } else {
-  //         console.warn(`No TextArea at index ${nextIndex}`);
-  //         console.log('Current Textarea Refs:', textareaRefs.current);
-  //       }
-  //     }
-  //   }, []);
-
 
   const handleKeyDown = useCallback((currentIndex, e) => {
     // e.key === 'Enter' ||
@@ -408,7 +392,6 @@ const LabReportForm = () => {
                 </Row>
 
                 {testValues.map((testItem, tabindex) => {
-                  const fieldName = `test_${test.dig_id}_${testItem.test_label_id}`;
                   const currentIndex = globalTextareaIndex++;
 
                   return (
@@ -463,7 +446,16 @@ const LabReportForm = () => {
                         <Form.Item name={['default', currentIndex]} initialValue="" style={{ marginBottom: 0 }}>
                           <Select
                             style={{ width: '80%' }}
-                            onChange={(value) => form.setFieldsValue({ [fieldName]: value })}
+                            onChange={(value) => {
+                              if (value) {
+                                const currentVal = form.getFieldValue(['custom_value', currentIndex]) || '';
+                                const newVal = currentVal 
+                                  ? (/\s$/.test(currentVal) ? `${currentVal}${value}` : `${currentVal} ${value}`)
+                                  : value;
+                                form.setFieldValue(['custom_value', currentIndex], newVal);
+                                form.setFieldValue(['default', currentIndex], '');
+                              }
+                            }}
                             placeholder="SELECT DEFAULT"
                           >
                             <Option value=''>SELECT DEFAULT</Option>

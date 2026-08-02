@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef, useCallback } from "react";
 import axios from "axios";
-import { BASE_URL, NODE_BASE_URL } from "../../../App";
+import { BASE_URL, NODE_BASE_URL, PUBLIC_URL } from "../../../App";
 // import { NODE_BASE_URL } from '../../../App_test';
 import Swal from "sweetalert2";
 import { Row, Col, Button, Input, Select, Flex, Radio } from "antd";
@@ -90,6 +90,9 @@ function Createbill() {
 
   const [bankRefNumber, setBankRefNumber] = useState('');
   const [bankLocation, setBankLocation] = useState('');
+
+  const [hospitalCreditBalance, setHospitalCreditBalance] = useState(0);
+  const [pharmacyCreditBalance, setPharmacyCreditBalance] = useState(0);
 
   const [payments, setPayments] = useState([
     {
@@ -399,6 +402,8 @@ function Createbill() {
 
       setPatientAge(res.age);
       setPhone(res.search_id);
+      setHospitalCreditBalance(res.hospital_credit_bill_amount);
+      setPharmacyCreditBalance(res.pharmacy_credit_bill_amount);
 
       axios.post(NODE_BASE_URL + '/pharmacy/getCustomerBillsList/getCustomerBillsList', { patient_id: res.search_id }).then((response) => {
         const res = response.data.bills_list;
@@ -1900,6 +1905,15 @@ function Createbill() {
   };
 
 
+  const handlecreditpaymentpage = () => {
+    window.open(`${PUBLIC_URL}/billing_credit_outstanding2_list/${phone}`, '_blank');
+  };
+
+  const handlepharmacycreditpaymentpage = () => {
+    window.open(`${PUBLIC_URL}/sales_outstanding2_list/${phone}`, '_blank');
+  };
+
+
 
   return (
     <>
@@ -2282,6 +2296,16 @@ function Createbill() {
                   <span className="me-3">Bill Total: <strong>₹{rateVal.toFixed(2)}</strong></span>
                   <span className="me-3">Total Paid: <strong style={{ color: isPaidMatched ? 'green' : 'red' }}>₹{totalPaid.toFixed(2)}</strong></span>
                   <span>Remaining: <strong style={{ color: isPaidMatched ? 'green' : 'red' }}>₹{remainingAmount.toFixed(2)}</strong></span>
+                </div>
+                <div style={{ fontSize: '13px' }}>
+                  {/* <span className="me-3">Bill Total: <strong>₹{rateVal.toFixed(2)}</strong></span> */}
+                  {hospitalCreditBalance > 0 ? (
+                    <span className="me-3 metric-item" style={{ cursor: 'pointer' }} onClick={handlecreditpaymentpage} title="Click to view bills" >Hospital Credit Balance: <strong style={{ color: 'red' }}>₹{parseFloat(hospitalCreditBalance).toFixed(2)}</strong></span>
+                  ) : null}
+                  {pharmacyCreditBalance > 0 ? (
+                    <span className="me-3 metric-item" style={{ cursor: 'pointer' }} onClick={handlepharmacycreditpaymentpage} title="Click to view bills" >Pharmacy Credit Balance: <strong style={{ color: 'red' }}>₹{parseFloat(pharmacyCreditBalance).toFixed(2)}</strong></span>
+                  ) : null}
+
                 </div>
                 <Button
                   type="dashed"

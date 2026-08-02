@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Input, Button, Modal, message, Row, Col, Badge, Spin  } from "antd"; // keeping AntD Input, Button, Modal, Badge
+import { Input, Button, Modal, message, Row, Col, Badge, Spin } from "antd"; // keeping AntD Input, Button, Modal, Badge
 import Table from "react-bootstrap/Table"; // ✅ Bootstrap Table
 import axios from "axios";
 import moment from "moment"; // using moment for date formatting
@@ -22,7 +22,7 @@ const OpenVisit = () => {
   const [filteredPatients, setFilteredPatients] = useState([]);
   const [filterPlan, setFilterPlan] = useState("");
 
-    const [currentPage, setCurrentPage] = useState(1);
+  const [currentPage, setCurrentPage] = useState(1);
   const [pageSize] = useState(15);
 
   // Fetch patients
@@ -69,7 +69,7 @@ const OpenVisit = () => {
   }, [openPatients, searchText, filterPlan]);
 
 
-    const indexOfLastRecord = currentPage * pageSize;
+  const indexOfLastRecord = currentPage * pageSize;
   const indexOfFirstRecord = indexOfLastRecord - pageSize;
   const currentRecords = filteredPatients.slice(
     indexOfFirstRecord,
@@ -104,7 +104,7 @@ const OpenVisit = () => {
 
     if (isNight || isMorning) {
       axios
-        .get(BASE_URL +"/menushow_data_get")
+        .get(BASE_URL + "/menushow_data_get")
         .then((res) => {
           console.log("Menu unlocked", res.data);
         })
@@ -114,13 +114,13 @@ const OpenVisit = () => {
         });
     } else {
       //message.error("This menu is available only from 9:00 PM to 9:30 AM.");
-        //alert("This menu is available only from 9:00 PM to 9:30 AM.");
+      //alert("This menu is available only from 9:00 PM to 9:30 AM.");
     }
   };
 
 
   const searchvalue = () => {
-setLoading(true);
+    setLoading(true);
     axios.post(NODE_BASE_URL + "/bill_patient/open_visit_ip_submit", {
       searchText: searchText,
     }).then((res) => {
@@ -133,12 +133,12 @@ setLoading(true);
   }
 
   if (loading) {
-      return (
-        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
-          <Spin size="large" />
-        </div>
-      );
-    }
+    return (
+      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
+        <Spin size="large" />
+      </div>
+    );
+  }
 
   return (
     <div className="container">
@@ -155,33 +155,33 @@ setLoading(true);
 
       <Row gutter={[16, 16]} style={{ marginBottom: "20px" }}>
         <Col xs={16} sm={18} md={10} lg={8} xl={8}>
-            <Input.Group compact>
+          <Input.Group compact>
             <Input
-                style={{ width: '70%' }}
-                placeholder="Search by Patient ID/Name"
-                value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
-                onPressEnter={searchvalue}
-                allowClear
+              style={{ width: '70%' }}
+              placeholder="Search by Patient ID/Name"
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              onPressEnter={searchvalue}
+              allowClear
             />
             <Button type="primary" onClick={searchvalue}>
-                <IoSearchSharp /> Search
+              <IoSearchSharp /> Search
             </Button>
-            </Input.Group>
+          </Input.Group>
         </Col>
 
         <Col xs={8} sm={6} md={14} lg={16} xl={16} style={{ textAlign: "right" }}>
-            <Button
+          <Button
             type="primary"
             onClick={() => {
-                setSearchText("");
-                fetchOpenVisits();
+              setSearchText("");
+              fetchOpenVisits();
             }}
-            >
+          >
             <RiResetRightLine /> Refresh
-            </Button>
+          </Button>
         </Col>
-        </Row>
+      </Row>
 
 
       {/* ✅ Bootstrap Table */}
@@ -212,25 +212,35 @@ setLoading(true);
               <td>{record.plan}</td>
               <td>{record.mobile_number}</td>
               <td>{record.is_claim == 1 && (
-                    <span className="badge badge-purple" style={{ color: "purple", fontSize: "12px" }}>
-                    Claim Patient
-                    </span>
-                )}</td>
+                <span className="badge badge-purple" style={{ color: "purple", fontSize: "12px" }}>
+                  Claim Patient
+                </span>
+              )}</td>
               <td>{moment(record.created_at).format("DD-MM-YYYY")}</td>
               <td>{record.ward_type}</td>
               <td>{record.room_no}</td>
               <td>
                 <div style={{ textAlign: 'center' }}>
-                <Button
-                  size="small"
-                  style={{ backgroundColor: "#050098ff", color: "white" }}
-                  onClick={(e) => {
-                    handleMenuClick(e);
-                    navigate(`/Billing/Appointment/${record.patient_id}/${record.visit_id}`);
-                  }}
-                >
-                  <EyeOutlined />View
-                </Button>
+                  {/* <Button
+                    size="small"
+                    style={{ backgroundColor: "#050098ff", color: "white" }}
+                    onClick={(e) => {
+                      handleMenuClick(e);
+                      navigate(`/Billing/Appointment/${record.patient_id}/${record.visit_id}`);
+                    }}
+                  >
+                    <EyeOutlined />View
+                  </Button> */}
+                  <Button
+                    size="small"
+                    style={{ backgroundColor: "#050098ff", color: "white" }}
+                    onClick={(e) => {
+                      handleMenuClick(e);
+                      navigate(`/Billing/Appointment_new/${record.patient_id}`);
+                    }}
+                  >
+                    <EyeOutlined />View
+                  </Button>
                 </div>
               </td>
               <td>
@@ -254,7 +264,7 @@ setLoading(true);
                       target="_blank" 
                       rel="noopener noreferrer"
                     > */}
-                      OP Bill
+                    OP Bill
                     {/* </a> */}
                   </Button>
                 </div>
