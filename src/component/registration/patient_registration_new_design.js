@@ -18,10 +18,10 @@ import {
 } from 'antd';
 import { Table } from 'react-bootstrap';
 import axios from 'axios';
-import { NODE_BASE_URL, BASE_URL } from '../../App';
+import { NODE_BASE_URL, BASE_URL, PUBLIC_URL } from '../../App';
 import { setPageMeta } from '../utils/setPageMeta';
 import { useNavigate } from 'react-router-dom';
-import { UserOutlined, MailOutlined, PhoneOutlined, LockOutlined, SearchOutlined, SaveOutlined, FileAddOutlined, ReloadOutlined } from '@ant-design/icons';
+import { UserOutlined, MailOutlined, PhoneOutlined, LockOutlined, SearchOutlined, SaveOutlined, FileAddOutlined, ReloadOutlined, PlusOutlined } from '@ant-design/icons';
 import Swal from 'sweetalert2';
 import dayjs from 'dayjs';
 import { useParams } from 'react-router-dom';
@@ -57,6 +57,8 @@ const PatientRegistration = () => {
     const [submitType, setSubmitType] = useState("");
     const [activeShortcut, setActiveShortcut] = useState(null);
     const [showSideCard, setShowSideCard] = useState(false);
+
+    const [referrals, setReferrals] = useState([]);
 
     const [advanceBalance, setAdvanceBalance] = useState(0);
     const [overallPending, setOverallPending] = useState(0);
@@ -174,6 +176,50 @@ const PatientRegistration = () => {
                     text: error.response.data.message,
                 })
             });
+    };
+
+    const handleRefreshReferrals = async () => {
+        try {
+            let res = await axios.get(NODE_BASE_URL + '/registration/get_referrals');
+            if (res.data && res.data.referral) {
+                setReferrals(res.data.referral);
+            } else {
+                res = await axios.get(NODE_BASE_URL + '/registration/search_patient');
+                if (res.data && res.data.referral) {
+                    setReferrals(res.data.referral);
+                }
+            }
+            // Swal.fire({
+            //     icon: 'success',
+            //     title: 'Refreshed',
+            //     text: 'Referral list refreshed successfully!',
+            //     timer: 1500,
+            //     showConfirmButton: false
+            // });
+        } catch (error) {
+            console.error('Error refreshing referrals:', error);
+            try {
+                const fallbackRes = await axios.get(NODE_BASE_URL + '/registration/search_patient');
+                if (fallbackRes.data && fallbackRes.data.referral) {
+                    setReferrals(fallbackRes.data.referral);
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Refreshed',
+                        text: 'Referral list refreshed successfully!',
+                        timer: 1500,
+                        showConfirmButton: false
+                    });
+                    return;
+                }
+            } catch (e) {
+                console.error('Fallback refresh failed:', e);
+            }
+            Swal.fire('Error', 'Failed to refresh referral list', 'error');
+        }
+    };
+
+    const handleAddReferral = () => {
+        window.open(`${PUBLIC_URL}/referral_master`, '_blank');
     };
 
     // const fetchInitialData = async () => {
@@ -302,6 +348,9 @@ const PatientRegistration = () => {
                     setStates(response.data.state);
                     setCountries(response.data.country);
                     setOrganizations(response.data.org);
+                    if (response.data.referral) {
+                        setReferrals(response.data.referral);
+                    }
 
                 }
 
@@ -322,6 +371,7 @@ const PatientRegistration = () => {
                 setStates(response.data.state);
                 setCountries(response.data.country);
                 setOrganizations(response.data.org);
+                setReferrals(response.data.referral);
             }
 
         } catch (error) {
@@ -1330,14 +1380,14 @@ const PatientRegistration = () => {
                                                 <SectionDivider label="VISIT INFORMATION" mode="revisit" />
 
                                                 <Row gutter={[4, 0]}>
-                                                    <Col span={8} sm={12} xs={12} md={6} lg={6}>
+                                                    <Col span={8} sm={12} xs={12} md={5} lg={5}>
                                                         <Form.Item name="department" label="Department" rules={[{ required: true }]}>
                                                             <Select showSearch optionFilterProp="children" filterOption={(input, option) => option?.children?.toLowerCase().includes(input.toLowerCase())}>
                                                                 {departments.map(dept => <Option key={dept.dep_id} value={dept.dep_id}>{dept.dep_name}</Option>)}
                                                             </Select>
                                                         </Form.Item>
                                                     </Col>
-                                                    <Col span={8} sm={12} xs={12} md={6} lg={6}>
+                                                    <Col span={8} sm={12} xs={12} md={5} lg={5}>
                                                         <Form.Item name="c_doctor" label="Consulting Doctor" rules={[{ required: true }]}>
                                                             <Select showSearch optionFilterProp="children" filterOption={(input, option) => option?.children?.toLowerCase().includes(input.toLowerCase())}>
                                                                 {doctors.map((doctor, index) => (
@@ -1351,14 +1401,40 @@ const PatientRegistration = () => {
                                                             </Select>
                                                         </Form.Item>
                                                     </Col>
-                                                    <Col span={8} sm={12} xs={12} md={6} lg={6}>
+                                                    <Col span={8} sm={12} xs={12} md={5} lg={5}>
+                                                        <Form.Item
+                                                            name="referral"
+                                                            label={
+                                                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                                                    <span>Referral</span>
+                                                                    <Tooltip title="Add Referral">
+                                                                        <PlusOutlined
+                                                                            style={{ color: '#1890ff', cursor: 'pointer', fontSize: '13px' }}
+                                                                            onClick={handleAddReferral}
+                                                                        />
+                                                                    </Tooltip>
+                                                                    <Tooltip title="Refresh Referrals">
+                                                                        <ReloadOutlined
+                                                                            style={{ color: '#52c41a', cursor: 'pointer', fontSize: '13px' }}
+                                                                            onClick={handleRefreshReferrals}
+                                                                        />
+                                                                    </Tooltip>
+                                                                </div>
+                                                            }
+                                                        >
+                                                            <Select showSearch optionFilterProp="children" filterOption={(input, option) => option?.children?.toLowerCase().includes(input.toLowerCase())}>
+                                                                {referrals.map(referral => <Option key={referral.id} value={referral.id}>{referral.referral_name}</Option>)}
+                                                            </Select>
+                                                        </Form.Item>
+                                                    </Col>
+                                                    <Col span={8} sm={12} xs={12} md={5} lg={5}>
                                                         <Form.Item name="c_type" label="Consultation Type" rules={[{ required: true }]}>
                                                             <Select showSearch optionFilterProp="children" filterOption={(input, option) => option?.children?.toLowerCase().includes(input.toLowerCase())}>
                                                                 {consultationTypes.map(type => <Option key={type.consultation_type_id} value={type.consultation_type_id}>{type.consultation_type}</Option>)}
                                                             </Select>
                                                         </Form.Item>
                                                     </Col>
-                                                    <Col span={8} sm={12} xs={12} md={6} lg={6}>
+                                                    <Col span={8} sm={12} xs={12} md={4} lg={4}>
                                                         <Form.Item name="c_fees" label="Consultation Fees">
                                                             <Input readOnly />
                                                         </Form.Item>
@@ -1684,19 +1760,16 @@ const PatientRegistration = () => {
                                                 <SectionDivider label="VISIT INFORMATION" mode="new-reg" />
 
                                                 <Row gutter={[4, 0]}>
-                                                    <Col span={8} sm={12} xs={12} md={6} lg={6}>
+                                                    <Col span={8} sm={12} xs={12} md={5} lg={5}>
                                                         <Form.Item name="department" label="Department" rules={[{ required: true }]} initialValue="DEP0001">
                                                             <Select showSearch optionFilterProp="children" filterOption={(input, option) => option?.children?.toLowerCase().includes(input.toLowerCase())}>
                                                                 {departments.map(dept => <Option key={dept.dep_id} value={dept.dep_id}>{dept.dep_name}</Option>)}
                                                             </Select>
                                                         </Form.Item>
                                                     </Col>
-                                                    <Col span={8} sm={12} xs={12} md={6} lg={6}>
+                                                    <Col span={8} sm={12} xs={12} md={5} lg={5}>
                                                         <Form.Item name="c_doctor" label="Consulting Doctor" rules={[{ required: true }]}>
                                                             <Select showSearch optionFilterProp="children" filterOption={(input, option) => option?.children?.toLowerCase().includes(input.toLowerCase())}>
-                                                                {/* <Option value="">SELECT DOCTOR</Option>
-                                                {doctors.map(doctor => <Option key={doctor.doc_name} value={doctor.doc_name}>{doctor.doc_name}</Option>)} */}
-
                                                                 {doctors.map((doctor, index) => (
                                                                     <Option
                                                                         key={doctor.doc_id || `${doctor.doc_name}-${index}`}
@@ -1709,14 +1782,40 @@ const PatientRegistration = () => {
 
                                                         </Form.Item>
                                                     </Col>
-                                                    <Col span={8} sm={12} xs={12} md={6} lg={6}>
+                                                    <Col span={8} sm={12} xs={12} md={5} lg={5}>
+                                                        <Form.Item
+                                                            name="referral"
+                                                            label={
+                                                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                                                    <span>Referral</span>
+                                                                    <Tooltip title="Add Referral">
+                                                                        <PlusOutlined
+                                                                            style={{ color: '#1890ff', cursor: 'pointer', fontSize: '13px' }}
+                                                                            onClick={handleAddReferral}
+                                                                        />
+                                                                    </Tooltip>
+                                                                    <Tooltip title="Refresh Referrals">
+                                                                        <ReloadOutlined
+                                                                            style={{ color: '#52c41a', cursor: 'pointer', fontSize: '13px' }}
+                                                                            onClick={handleRefreshReferrals}
+                                                                        />
+                                                                    </Tooltip>
+                                                                </div>
+                                                            }
+                                                        >
+                                                            <Select showSearch optionFilterProp="children" filterOption={(input, option) => option?.children?.toLowerCase().includes(input.toLowerCase())}>
+                                                                {referrals.map(referral => <Option key={referral.id} value={referral.id}>{referral.referral_name}</Option>)}
+                                                            </Select>
+                                                        </Form.Item>
+                                                    </Col>
+                                                    <Col span={8} sm={12} xs={12} md={5} lg={5}>
                                                         <Form.Item name="c_type" label="Consultation Type" rules={[{ required: true }]} initialValue="1">
                                                             <Select showSearch optionFilterProp="children" filterOption={(input, option) => option?.children?.toLowerCase().includes(input.toLowerCase())}>
                                                                 {consultationTypes.map(type => <Option key={type.consultation_type_id} value={type.consultation_type_id}>{type.consultation_type}</Option>)}
                                                             </Select>
                                                         </Form.Item>
                                                     </Col>
-                                                    <Col span={8} sm={12} xs={12} md={6} lg={6}>
+                                                    <Col span={8} sm={12} xs={12} md={4} lg={4}>
                                                         <Form.Item name="c_fees" label="Consultation Fees" initialValue="0">
                                                             <Input readOnly />
                                                         </Form.Item>
