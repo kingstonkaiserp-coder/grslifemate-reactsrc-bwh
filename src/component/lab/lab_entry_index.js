@@ -130,7 +130,7 @@ const LabReportForm = () => {
     setLisLoading(true);
     setLisModalVisible(true);
     try {
-      const response = await axios.get(`http://localhost:5000/nodeapp/api/lab/lab_lis_results`, {
+      const response = await axios.get(`${NODE_BASE_URL}/lab/lab_lis_results`, {
         params: {
           patient_id: patientId,
           patient_name: patientFirstName
