@@ -1,0 +1,62 @@
+.gradient-text {
+  background: linear-gradient(270deg, purple, aqua, blue, purple);
+  background-size: 600% 600%;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: gradientMove 5s ease infinite;
+}
+
+@keyframes gradientMove {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.custom-tabs .ant-tabs-nav {
+  background-color: #99bbff;
+  padding: 0 16px;
+}
+
+.custom-tabs .ant-tabs-tab {
+  color: black !important;
+  font-size: 16px;
+}
+
+.custom-tabs .ant-tabs-tab:hover {
+  background-color: #ddd !important;
+}
+
+.custom-tabs .ant-tabs-tab-active {
+  background-color: #2A3F54 !important;
+}
+
+.custom-tabs .ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: white !important;
+}
+
+.ant-card {
+  margin-bottom: 24px;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+}
+
+.ant-card-head {
+  background-color: #f7f7f7 !important;
+}
+
+.ant-table {
+  background-color: white;
+}
+
+.ant-form-item-label label {
+  font-weight: 500;
+}
+
+.ant-select-dropdown .ant-select-item-option-selected {
+  background-color: #d1d4d7e0 !important;
+  color: white !important;
+}
+ 
+.ant-select-dropdown .ant-select-item-option-active {
+  background-color: #4195f4 !important;
+  color: white !important;
+}

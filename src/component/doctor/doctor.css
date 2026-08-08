@@ -1,0 +1,324 @@
+/* Doctor Module CSS Styles */
+
+/* Doctor Patient List Styles */
+.doctor-patient-list {
+  padding: 20px;
+}
+
+.doctor-patient-list h3 {
+  color: #1f1f1f;
+  font-weight: 600;
+  margin-bottom: 20px;
+}
+
+/* Prescription Entry Styles */
+.prescription-container {
+  background: #f5f5f5;
+  min-height: 100vh;
+  padding: 20px;
+}
+
+.prescription-card {
+  margin-bottom: 20px;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.prescription-card .ant-card-head {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  font-weight: 600;
+}
+
+.prescription-card .ant-card-head-title {
+  color: white;
+}
+
+/* Medicine Table Styles */
+.medicine-table {
+  width: 100%;
+  margin-top: 10px;
+}
+
+.medicine-table thead th {
+  background-color: #2737439c;
+  color: #f9f9f9;
+  font-weight: bold;
+  padding: 10px;
+  text-align: left;
+}
+
+.medicine-table tbody td {
+  padding: 8px;
+  vertical-align: middle;
+}
+
+.medicine-table input,
+.medicine-table .ant-select {
+  width: 100%;
+}
+
+/* Patient Info Card */
+.patient-info-card {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  margin-bottom: 20px;
+}
+
+.patient-info-card .ant-card-head {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.patient-info-card .ant-card-body {
+  padding: 20px;
+}
+
+.patient-info-card strong {
+  color: rgba(255, 255, 255, 0.8);
+  margin-right: 5px;
+}
+
+/* Clinical Section */
+.clinical-section {
+  background: white;
+  padding: 20px;
+  border-radius: 8px;
+  margin-bottom: 20px;
+}
+
+.clinical-section .ant-form-item-label > label {
+  font-weight: 600;
+  color: #333;
+}
+
+/* Vitals Row */
+.vitals-row {
+  display: flex;
+  gap: 15px;
+  margin-top: 15px;
+}
+
+.vitals-row .ant-form-item {
+  flex: 1;
+}
+
+/* Medicine Section */
+.medicine-section {
+  background: white;
+  padding: 20px;
+  border-radius: 8px;
+  margin-bottom: 20px;
+}
+
+.medicine-row {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 10px;
+  align-items: center;
+}
+
+.medicine-row input,
+.medicine-row .ant-select {
+  flex: 1;
+}
+
+.add-medicine-btn {
+  margin-top: 10px;
+  border-style: dashed;
+}
+
+/* Lab Tests Section */
+.lab-tests-section {
+  background: white;
+  padding: 20px;
+  border-radius: 8px;
+  margin-bottom: 20px;
+}
+
+.lab-test-checkbox {
+  margin-bottom: 10px;
+}
+
+/* Advice Section */
+.advice-section {
+  background: white;
+  padding: 20px;
+  border-radius: 8px;
+  margin-bottom: 20px;
+}
+
+/* Action Buttons */
+.action-buttons {
+  display: flex;
+  gap: 15px;
+  margin-top: 20px;
+}
+
+.action-buttons .ant-btn {
+  flex: 1;
+  height: 45px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.save-btn {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border: none;
+}
+
+.save-btn:hover {
+  background: linear-gradient(135deg, #764ba2 0%, #667eea 100%);
+}
+
+.print-btn {
+  background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+  border: none;
+  color: white;
+}
+
+.print-btn:hover {
+  background: linear-gradient(135deg, #f5576c 0%, #f093fb 100%);
+}
+
+/* Previous History Modal */
+.history-modal .ant-modal-header {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+}
+
+.history-modal .ant-modal-title {
+  color: white;
+}
+
+.history-table .ant-table-thead > tr > th {
+  background-color: #2737439c;
+  color: white;
+  font-weight: bold;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .vitals-row {
+    flex-direction: column;
+  }
+
+  .action-buttons {
+    flex-direction: column;
+  }
+
+  .medicine-row {
+    flex-direction: column;
+  }
+
+  .prescription-container {
+    padding: 10px;
+  }
+}
+
+/* Print Styles */
+@media print {
+  .action-buttons,
+  .ant-card-extra,
+  .ant-btn {
+    display: none !important;
+  }
+
+  .prescription-card {
+    box-shadow: none;
+    border: 1px solid #ddd;
+  }
+
+  body {
+    background: white;
+  }
+}
+
+/* Loading Spinner */
+.loading-container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  background: #f5f5f5;
+}
+
+/* Status Tags */
+.status-tag-completed {
+  background-color: #52c41a;
+  color: white;
+  padding: 4px 12px;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+.status-tag-pending {
+  background-color: #faad14;
+  color: white;
+  padding: 4px 12px;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+/* Form Labels */
+.ant-form-item-label > label {
+  font-weight: 600;
+  color: #333;
+}
+
+/* Card Titles */
+.ant-card-head-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* Table Hover Effect */
+.table-hover tbody tr:hover {
+  background-color: #f5f5f5;
+  cursor: pointer;
+  transition: background-color 0.3s ease;
+}
+
+/* Delete Button */
+.delete-medicine-btn {
+  background-color: #ff4d4f;
+  color: white;
+  border: none;
+}
+
+.delete-medicine-btn:hover {
+  background-color: #ff7875;
+}
+
+/* Search Input */
+.search-input-group {
+  margin-bottom: 20px;
+}
+
+.search-input-group .ant-input {
+  border-radius: 4px 0 0 4px;
+}
+
+.search-input-group .ant-btn {
+  border-radius: 0 4px 4px 0;
+}
+
+/* Voice Recognition Pulse Animation */
+@keyframes listening-pulse-anim {
+  0% {
+    box-shadow: 0 0 0 0 rgba(255, 77, 79, 0.4);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(255, 77, 79, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 77, 79, 0);
+  }
+}
+
+.listening-pulse {
+  background-color: #fff1f0 !important;
+  border-color: #ffccc7 !important;
+  color: #ff4d4f !important;
+  animation: listening-pulse-anim 1.5s infinite;
+  border-radius: 4px;
+}
