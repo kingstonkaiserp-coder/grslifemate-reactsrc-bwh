@@ -115,22 +115,28 @@ const LabReportForm = () => {
     return str.toLowerCase().replace(/[^a-z0-9]/g, '');
   };
 
-  const fetchLisResults = async () => {
+  const fetchLisResults = async (autoOpen = false) => {
+    const isAuto = autoOpen === true;
     if (!patient_info || !patient_info[0]) {
-      Swal.fire({
-        icon: 'error',
-        title: 'Error',
-        text: 'Patient information is missing.'
-      });
+      if (!isAuto) {
+        Swal.fire({
+          icon: 'error',
+          title: 'Error',
+          text: 'Patient information is missing.'
+        });
+      }
       return;
     }
     const patientId = patient_info[0].patient_id;
     const patientFirstName = patient_info[0].first_name;
 
     setLisLoading(true);
-    setLisModalVisible(true);
+    if (!isAuto) {
+      setLisModalVisible(true);
+    }
     try {
-      const response = await axios.get(`${NODE_BASE_URL}/lab/lab_lis_results`, {
+      //http://localhost:5000/nodeapp/api/lab/lab_lis_results?patient_id=12242&patient_name=Shankar
+      const response = await axios.get(`http://localhost:5000/nodeapp/api/lab/lab_lis_results`, {
         params: {
           patient_id: patientId,
           patient_name: patientFirstName
@@ -142,10 +148,20 @@ const LabReportForm = () => {
       // Auto-match LIS results with form fields
       const pageItems = getPageTestItems();
       const initialMappings = {};
+      let hasTodayResult = false;
+      const todayStr = moment().format('YYYY-MM-DD');
 
       (response.data || []).forEach(lisRow => {
         const testCode = lisRow.lis_test_code;
         const testName = lisRow.lis_test_name || lisRow.test_name;
+
+        // Check if received_at date is today
+        if (lisRow.received_at) {
+          const receivedDate = moment(lisRow.received_at).format('YYYY-MM-DD');
+          if (receivedDate === todayStr) {
+            hasTodayResult = true;
+          }
+        }
 
         const cleanCode = cleanString(testCode);
         const cleanName = cleanString(testName);
@@ -190,13 +206,19 @@ const LabReportForm = () => {
         }
       });
       setLisMappings(initialMappings);
+
+      if (isAuto && hasTodayResult) {
+        setLisModalVisible(true);
+      }
     } catch (err) {
       console.error("Error fetching LIS results:", err);
-      Swal.fire({
-        icon: 'error',
-        title: 'Error',
-        text: 'Failed to fetch LIS report data.'
-      });
+      if (!isAuto) {
+        Swal.fire({
+          icon: 'error',
+          title: 'Error',
+          text: 'Failed to fetch LIS report data.'
+        });
+      }
     } finally {
       setLisLoading(false);
     }
@@ -323,6 +345,13 @@ const LabReportForm = () => {
     const firstRef = textareaRefs.current.get(0);
     if (firstRef) firstRef.focus();
   }, []);
+
+  useEffect(() => {
+    if (patient_info && patient_info[0]) {
+      fetchLisResults(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [patient_info]);
 
   let globalTextareaIndex = 0;
 
