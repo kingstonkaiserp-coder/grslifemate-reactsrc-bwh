@@ -95,7 +95,7 @@ const OpenVisit = () => {
       }
 
       if (value) {
-        const prependedValue = value.startsWith('/grslifemate/public') || value.startsWith(PUBLIC_URL) ? value : PUBLIC_URL + value;
+        const prependedValue = value.startsWith('/grslmtrinity/public') || value.startsWith(PUBLIC_URL) ? value : PUBLIC_URL + value;
         window.open(prependedValue, "_blank"); // open other options
         e.target.value = ""; // reset back to "SELECT" (optional)
       }

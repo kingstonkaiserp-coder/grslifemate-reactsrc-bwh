@@ -102,7 +102,7 @@ const OpenVisit = () => {
       if (value === '/Billing/discharge_summary') {
         navigate(value);
       } else {
-        const prependedValue = value.startsWith('/grslifemate/public') || value.startsWith(PUBLIC_URL) ? value : PUBLIC_URL + value;
+        const prependedValue = value.startsWith('/grslmtrinity/public') || value.startsWith(PUBLIC_URL) ? value : PUBLIC_URL + value;
         window.open(prependedValue, "_blank"); // open in new tab (like target="_blank")
       // OR use window.location.href = value; for same tab
       }

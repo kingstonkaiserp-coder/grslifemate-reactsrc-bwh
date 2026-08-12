@@ -297,7 +297,7 @@ setLoading(true);
                         .then((response) => {
 
                             if (response.data.success) {
-                                const prependedUrl = response.data.url.startsWith('/grslifemate/public') || response.data.url.startsWith(PUBLIC_URL) ? response.data.url : PUBLIC_URL + response.data.url;
+                                const prependedUrl = response.data.url.startsWith('/grslmtrinity/public') || response.data.url.startsWith(PUBLIC_URL) ? response.data.url : PUBLIC_URL + response.data.url;
                                 window.open(prependedUrl, "_blank");
                                 setLoading(false);
                             } else {

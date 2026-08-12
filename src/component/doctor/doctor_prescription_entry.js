@@ -2501,12 +2501,12 @@ const DoctorPrescriptionEntry = () => {
             const doc = new jsPDF();
             doc.setFontSize(18);
             doc.setFont("helvetica", "bold");
-            doc.text("Bishop Walsh Memorial Hospital", 105, 15, { align: "center" });
+            doc.text("Trinity Scans And Labs", 105, 15, { align: "center" });
 
             doc.setFontSize(10);
             doc.setFont("helvetica", "normal");
-            doc.text("Thanneerpandal, Thadagam, Coimbatore -641108", 105, 22, { align: "center" });
-            doc.text("PH No: 0422-2967607 | walshhospital@gmail.com", 105, 28, { align: "center" });
+            doc.text("Dr. M.N. Menon Layout, Thadagam road, TVS Nagar, Coimbatore – 641025.", 105, 22, { align: "center" });
+            doc.text("PH No: 90426 55285 | trinityscanslabs108@gmail.com", 105, 28, { align: "center" });
 
             doc.setLineWidth(0.5);
             doc.line(10, 32, 200, 32);
@@ -3014,12 +3014,12 @@ const DoctorPrescriptionEntry = () => {
             const doc = new jsPDF();
             doc.setFontSize(18);
             doc.setFont("helvetica", "bold");
-            doc.text("Bishop Walsh Memorial Hospital", 105, 15, { align: "center" });
+            doc.text("Trinity Scans And Labs", 105, 15, { align: "center" });
 
             doc.setFontSize(10);
             doc.setFont("helvetica", "normal");
-            doc.text("Thanneerpandal, Thadagam, Coimbatore -641108", 105, 22, { align: "center" });
-            doc.text("PH No: 0422-2967607 | walshhospital@gmail.com", 105, 28, { align: "center" });
+            doc.text("Dr. M.N. Menon Layout, Thadagam road, TVS Nagar, Coimbatore – 641025.", 105, 22, { align: "center" });
+            doc.text("PH No: 90426 55285 | trinityscanslabs108@gmail.com", 105, 28, { align: "center" });
 
             doc.setLineWidth(0.5);
             doc.line(10, 32, 200, 32);
@@ -5885,9 +5885,9 @@ const DoctorPrescriptionEntry = () => {
                 {selectedRecord && (
                     <div style={{ padding: '20px', border: '1px solid #ccc', borderRadius: '5px' }}>
                         <div style={{ textAlign: 'center', marginBottom: '20px' }}>
-                            <h2 style={{ color: "#1f1f1fff" }}>Bishop Walsh Memorial Hospital</h2>
-                            <p style={{ margin: 0 }}>Thanneerpandal, Thadagam, Coimbatore -641108</p>
-                            <p style={{ margin: 0 }}>PH No: 0422-2967607 | walshhospital@gmail.com</p>
+                            <h2 style={{ color: "#1f1f1fff" }}>Trinity Scans And Labs</h2>
+                            <p style={{ margin: 0 }}>Dr. M.N. Menon Layout, Thadagam road, TVS Nagar, Coimbatore – 641025.</p>
+                            <p style={{ margin: 0 }}>PH No: 90426 55285 | trinityscanslabs108@gmail.com</p>
                             <hr style={{ margin: '10px 0' }} />
                         </div>
                         <Row style={{ marginBottom: '20px' }}>

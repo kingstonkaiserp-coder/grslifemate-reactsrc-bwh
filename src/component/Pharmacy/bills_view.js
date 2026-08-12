@@ -96,11 +96,11 @@ const PharmacyBillModal = ({ show, onHide, data, handleInvoiceMedicines }) => {
     // Title / Header
     doc.setFont("helvetica", "bold");
     doc.setFontSize(15);
-    doc.text("BISHOP WALSH MEMORIAL HOSPITAL", 105, 17, { align: "center" });
+    doc.text("Trinity Scans And Labs", 105, 17, { align: "center" });
 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
-    doc.text("Thadagam, Coimbatore - 641108   Phone: 0422-2967607", 105, 22, { align: "center" });
+    doc.text("Thadagam, Coimbatore - 641108   Phone: 90426 55285", 105, 22, { align: "center" });
 
     doc.setFont("helvetica", "bold");
     doc.setFontSize(11);
@@ -113,7 +113,7 @@ const PharmacyBillModal = ({ show, onHide, data, handleInvoiceMedicines }) => {
     doc.setFontSize(10);
     doc.setFont("helvetica", "bold");
     doc.text("GSTIN: unregistered", 10, 39);
-    doc.text("DL No: TN/CBN/21/02715", 140, 39);
+    doc.text("DL No: TN*********", 140, 39);
 
     doc.setLineWidth(0.2);
     doc.line(10, 43, 200, 43);
@@ -288,12 +288,12 @@ const PharmacyBillModal = ({ show, onHide, data, handleInvoiceMedicines }) => {
                 <img id="pdf-bishop-logo" src={bishopLogo} alt="Bishop Walsh Logo" style={{ width: "65px", height: "65px", objectFit: "contain" }} />
               </Col>
               <Col xs={8} className="text-center">
-                <h4 style={{ fontWeight: "bold", margin: 0, textTransform: "uppercase", fontSize: "20px" }}>Bishop Walsh Memorial Hospital</h4>
+                <h4 style={{ fontWeight: "bold", margin: 0, textTransform: "uppercase", fontSize: "20px" }}>Trinity Scans And Labs</h4>
                 <div style={{ fontSize: "12px", marginTop: "2px", fontWeight: "normal" }}>
                   Thanneerpandal, Thadagam, Coimbatore - 641108
                 </div>
                 <div style={{ fontSize: "12px", fontWeight: "normal" }}>
-                  PH No: 0422-2967607 | walshhospital@gmail.com
+                  PH No: 90426 55285 | trinityscanslabs108@gmail.com
                 </div>
                 <h5 style={{ fontWeight: "bold", margin: "4px 0 0 0", fontSize: "15px", letterSpacing: "1px" }}>PHARMACY</h5>
               </Col>
@@ -315,7 +315,7 @@ const PharmacyBillModal = ({ show, onHide, data, handleInvoiceMedicines }) => {
                 {/* <div className="info-box p-2 border rounded"> */}
                 <Row className="mb-1">
                   <Col xs={5}><strong>DL No</strong></Col>
-                  <Col xs={7}>TN/CBN/21/02715</Col>
+                  <Col xs={7}>TN*********</Col>
                 </Row>
                 {/* </div> */}
               </Col>
