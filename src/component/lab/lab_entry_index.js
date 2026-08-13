@@ -11,7 +11,9 @@ import {
   Typography,
   Divider,
   Table,
-  Tag
+  Tag,
+  Modal,
+  Spin
 } from 'antd';
 import {
   SaveOutlined,
@@ -21,11 +23,13 @@ import {
   CalendarOutlined,
   IdcardOutlined,
   MedicineBoxOutlined,
-  FileTextOutlined
+  FileTextOutlined,
+  ImportOutlined,
+  DatabaseOutlined
 } from '@ant-design/icons';
 import Swal from 'sweetalert2';
 import axios from 'axios';
-import { BASE_URL, PUBLIC_URL } from '../../App';
+import { BASE_URL, PUBLIC_URL, NODE_BASE_URL } from '../../App';
 import { useLocation, useNavigate } from 'react-router-dom';
 import moment from 'moment';
 import { FaCirclePlus } from "react-icons/fa6";
@@ -79,6 +83,256 @@ const LabReportForm = () => {
     f_s_date2
   } = location.state || {};
 
+  const [lisModalVisible, setLisModalVisible] = useState(false);
+  const [lisLoading, setLisLoading] = useState(false);
+  const [lisData, setLisData] = useState([]);
+  const [lisMappings, setLisMappings] = useState({});
+
+  // Get all test items rendered on the page with their indices
+  const getPageTestItems = () => {
+    let globalIndex = 0;
+    const items = [];
+    (label || []).forEach((test, index) => {
+      const testValues = (flattenedTestValues || []).filter(
+        item => item.test_name1 === test.act_description && item.test_id === test.dig_id
+      );
+      testValues.forEach((testItem) => {
+        items.push({
+          index: globalIndex,
+          labelId: testItem.test_label_id,
+          labelName: testItem.test_label,
+          testId: test.dig_id,
+          testName: test.act_description
+        });
+        globalIndex++;
+      });
+    });
+    return items;
+  };
+
+  const cleanString = (str) => {
+    if (!str) return '';
+    return str.toLowerCase().replace(/[^a-z0-9]/g, '');
+  };
+
+  const fetchLisResults = async (autoOpen = false) => {
+    const isAuto = autoOpen === true;
+    if (!patient_info || !patient_info[0]) {
+      if (!isAuto) {
+        Swal.fire({
+          icon: 'error',
+          title: 'Error',
+          text: 'Patient information is missing.'
+        });
+      }
+      return;
+    }
+    const patientId = patient_info[0].patient_id;
+    const patientFirstName = patient_info[0].first_name;
+
+    setLisLoading(true);
+    if (!isAuto) {
+      setLisModalVisible(true);
+    }
+    try {
+      //http://localhost:5000/nodeapp/api/lab/lab_lis_results?patient_id=12242&patient_name=Shankar
+      const response = await axios.get(`http://localhost:5000/nodeapp/api/lab/lab_lis_results`, {
+        params: {
+          patient_id: patientId,
+          patient_name: patientFirstName
+        }
+      });
+      const mappedData = (response.data || []).filter(row => row.lis_test_code);
+      setLisData(mappedData);
+
+      // Auto-match LIS results with form fields
+      const pageItems = getPageTestItems();
+      const initialMappings = {};
+      let hasTodayResult = false;
+      const todayStr = moment().format('YYYY-MM-DD');
+
+      (response.data || []).forEach(lisRow => {
+        const testCode = lisRow.lis_test_code;
+        const testName = lisRow.lis_test_name || lisRow.test_name;
+
+        // Check if received_at date is today
+        if (lisRow.received_at) {
+          const receivedDate = moment(lisRow.received_at).format('YYYY-MM-DD');
+          if (receivedDate === todayStr) {
+            hasTodayResult = true;
+          }
+        }
+
+        const cleanCode = cleanString(testCode);
+        const cleanName = cleanString(testName);
+        const cleanDeviceCode = cleanString(lisRow.test_code);
+
+        // Find best match in pageItems
+        const matchedItem = pageItems.find(pItem => {
+          const cleanLabel = cleanString(pItem.labelName);
+          const cleanTest = cleanString(pItem.testName);
+
+          // 1. Check if lis_test_code matches labelName or testName
+          if (cleanCode) {
+            if (cleanLabel && (cleanLabel === cleanCode || cleanLabel.includes(cleanCode) || cleanCode.includes(cleanLabel))) return true;
+            if (cleanTest && (cleanTest === cleanCode || cleanTest.includes(cleanCode) || cleanCode.includes(cleanTest))) return true;
+          }
+
+          // 2. Check if lis_test_name matches labelName or testName
+          if (cleanName) {
+            if (cleanLabel && (cleanLabel === cleanName || cleanLabel.includes(cleanName) || cleanName.includes(cleanLabel))) return true;
+            if (cleanTest && (cleanTest === cleanName || cleanTest.includes(cleanName) || cleanName.includes(cleanTest))) return true;
+          }
+
+          // 3. Check if device test_code matches
+          if (cleanDeviceCode) {
+            if (cleanLabel && (cleanLabel === cleanDeviceCode || cleanLabel.includes(cleanDeviceCode) || cleanDeviceCode.includes(cleanLabel))) return true;
+            if (cleanTest && (cleanTest === cleanDeviceCode || cleanTest.includes(cleanDeviceCode) || cleanDeviceCode.includes(cleanTest))) return true;
+          }
+
+          // 4. Special acronym match (e.g. 'alp' matches 'alkaline phosphatase')
+          if (cleanCode && cleanCode.length >= 2 && pItem.labelName) {
+            const acronym = pItem.labelName.toLowerCase().split(/[^a-z0-9]+/).map(w => w[0]).join('');
+            if (cleanString(acronym) === cleanCode) {
+              return true;
+            }
+          }
+
+          return false;
+        });
+
+        if (matchedItem) {
+          initialMappings[lisRow.id] = matchedItem.index;
+        }
+      });
+      setLisMappings(initialMappings);
+
+      if (isAuto && hasTodayResult) {
+        setLisModalVisible(true);
+      }
+    } catch (err) {
+      console.error("Error fetching LIS results:", err);
+      if (!isAuto) {
+        Swal.fire({
+          icon: 'error',
+          title: 'Error',
+          text: 'Failed to fetch LIS report data.'
+        });
+      }
+    } finally {
+      setLisLoading(false);
+    }
+  };
+
+  const handleMappingChange = (lisRowId, pageIndex) => {
+    setLisMappings(prev => ({
+      ...prev,
+      [lisRowId]: pageIndex === undefined ? null : pageIndex
+    }));
+  };
+
+  const importRowValue = (lisRow) => {
+    const targetIndex = lisMappings[lisRow.id];
+    if (targetIndex === undefined || targetIndex === null) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'No matched field',
+        text: 'Please select a form field to import this value into.'
+      });
+      return;
+    }
+    const formattedVal = formatLisValue(lisRow.result_value);
+    form.setFieldValue(['custom_value', targetIndex], formattedVal);
+    Swal.fire({
+      icon: 'success',
+      title: 'Imported',
+      text: `Value "${formattedVal}" imported successfully.`,
+      timer: 1500,
+      showConfirmButton: false
+    });
+  };
+
+  const importAllMatches = () => {
+    let importCount = 0;
+    lisData.forEach(lisRow => {
+      const targetIndex = lisMappings[lisRow.id];
+      if (targetIndex !== undefined && targetIndex !== null) {
+        form.setFieldValue(['custom_value', targetIndex], lisRow.result_value);
+        importCount++;
+      }
+    });
+
+    if (importCount > 0) {
+      Swal.fire({
+        icon: 'success',
+        title: 'Import Complete',
+        text: `Successfully imported ${importCount} values to the form.`
+      });
+      setLisModalVisible(false);
+    } else {
+      Swal.fire({
+        icon: 'info',
+        title: 'No Matches',
+        text: 'No matched test values were found or selected.'
+      });
+    }
+  };
+
+  const getGroupedLisData = () => {
+    const groups = {};
+    lisData.forEach(row => {
+      const groupKey = row.raw_astm || `standalone-${row.id}`;
+      if (!groups[groupKey]) {
+        groups[groupKey] = {
+          key: groupKey,
+          patientId: row.patient_id,
+          patientName: row.patient_name,
+          receivedAt: row.received_at,
+          resultTime: row.result_time,
+          items: []
+        };
+      }
+      groups[groupKey].items.push(row);
+    });
+    return Object.values(groups);
+  };
+
+  const importGroupMatches = (items) => {
+    let importCount = 0;
+    items.forEach(lisRow => {
+      const targetIndex = lisMappings[lisRow.id];
+      if (targetIndex !== undefined && targetIndex !== null) {
+        form.setFieldValue(['custom_value', targetIndex], formatLisValue(lisRow.result_value));
+        importCount++;
+      }
+    });
+
+    if (importCount > 0) {
+      Swal.fire({
+        icon: 'success',
+        title: 'Group Import Complete',
+        text: `Successfully imported ${importCount} values from this group.`,
+        timer: 1500,
+        showConfirmButton: false
+      });
+    } else {
+      Swal.fire({
+        icon: 'info',
+        title: 'No Matches',
+        text: 'Please select form fields for the tests in this group to import them.'
+      });
+    }
+  };
+
+  const formatLisValue = (val) => {
+    if (val === undefined || val === null || val === '') return '';
+    const num = Number(val);
+    if (!isNaN(num) && val.toString().includes('.')) {
+      return num.toFixed(2);
+    }
+    return val;
+  };
+
   const username = localStorage.getItem('name');
 
   const formatDate = (dateString) => {
@@ -91,6 +345,13 @@ const LabReportForm = () => {
     const firstRef = textareaRefs.current.get(0);
     if (firstRef) firstRef.focus();
   }, []);
+
+  useEffect(() => {
+    if (patient_info && patient_info[0]) {
+      fetchLisResults(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [patient_info]);
 
   let globalTextareaIndex = 0;
 
@@ -252,10 +513,106 @@ const LabReportForm = () => {
     form.submit();
   };
 
+  const pageItems = getPageTestItems();
+
+  const lisColumns = [
+    {
+      title: 'Patient ID',
+      dataIndex: 'patient_id',
+      key: 'patient_id',
+      render: (val) => <span style={{ fontWeight: 'bold' }}>{val}</span>
+    },
+    {
+      title: 'Patient Name',
+      dataIndex: 'patient_name',
+      key: 'patient_name',
+      render: (val) => <span>{val}</span>
+    },
+    {
+      title: 'LIS Test Name',
+      key: 'test_name',
+      render: (record) => (
+        <div>
+          <span style={{ fontWeight: 'bold' }}>{record.lis_test_name || record.test_name}</span>
+          {record.test_code && (
+            <div style={{ fontSize: '12px', color: '#8c8c8c' }}>Code: {record.test_code}</div>
+          )}
+        </div>
+      )
+    },
+    {
+      title: 'LIS Value',
+      dataIndex: 'result_value',
+      key: 'result_value',
+      render: (val) => <span style={{ fontWeight: 'bold', fontSize: '16px', color: '#1890ff' }}>{formatLisValue(val)}</span>
+    },
+    {
+      title: 'Unit',
+      dataIndex: 'units',
+      key: 'units'
+    },
+    {
+      title: 'Result Date/Time',
+      dataIndex: 'received_at',
+      key: 'received_at',
+      render: (val) => val ? moment(val).format('DD-MM-YYYY hh:mm A') : ''
+    },
+    {
+      title: 'Import To Form Field',
+      key: 'import_to',
+      width: 300,
+      render: (record) => (
+        <Select
+          placeholder="Select field to import"
+          style={{ width: '100%' }}
+          allowClear
+          value={lisMappings[record.id]}
+          onChange={(value) => handleMappingChange(record.id, value)}
+        >
+          {pageItems.map(pItem => (
+            <Option key={pItem.index} value={pItem.index}>
+              {pItem.testName} - {pItem.labelName}
+            </Option>
+          ))}
+        </Select>
+      )
+    },
+    {
+      title: 'Action',
+      key: 'action',
+      render: (record) => (
+        <Button
+          type="primary"
+          icon={<ImportOutlined />}
+          size="small"
+          style={{ backgroundColor: COLORS.PRIMARY, borderColor: COLORS.PRIMARY }}
+          onClick={() => importRowValue(record)}
+        >
+          Import
+        </Button>
+      )
+    }
+  ];
+
   return (
     <div style={{ padding: 0, background: '#f0f2f5' }}>
       <Card
         title="PATIENT INFORMATION"
+        extra={
+          <Button
+            type="primary"
+            icon={<DatabaseOutlined />}
+            style={{
+              backgroundColor: '#52c41a',
+              borderColor: '#52c41a',
+              fontWeight: 'bold',
+              borderRadius: '4px'
+            }}
+            onClick={fetchLisResults}
+          >
+            Lab Report
+          </Button>
+        }
         headStyle={{
           //background: '#d90909ff',
           color: 'aliceblue',
@@ -449,7 +806,7 @@ const LabReportForm = () => {
                             onChange={(value) => {
                               if (value) {
                                 const currentVal = form.getFieldValue(['custom_value', currentIndex]) || '';
-                                const newVal = currentVal 
+                                const newVal = currentVal
                                   ? (/\s$/.test(currentVal) ? `${currentVal}${value}` : `${currentVal} ${value}`)
                                   : value;
                                 form.setFieldValue(['custom_value', currentIndex], newVal);
@@ -645,6 +1002,81 @@ const LabReportForm = () => {
           </Row>
         </Card>
       </Form>
+
+      <Modal
+        title={
+          <span style={{ fontSize: '18px', fontWeight: 'bold', color: '#07008a' }}>
+            <DatabaseOutlined style={{ marginRight: '8px' }} />
+            Laboratory Test Report
+          </span>
+        }
+        open={lisModalVisible}
+        onCancel={() => setLisModalVisible(false)}
+        width={950}
+        footer={[
+          <Button key="close" onClick={() => setLisModalVisible(false)}>
+            Close
+          </Button>
+        ]}
+      >
+        {lisLoading ? (
+          <div style={{ textAlign: 'center', padding: '40px 0' }}>
+            <Spin size="large" tip="Loading LIS results..." />
+          </div>
+        ) : (
+          <div style={{ maxHeight: '60vh', overflowY: 'auto', paddingRight: '5px' }}>
+            {getGroupedLisData().length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '20px', color: '#8c8c8c' }}>
+                No LIS results found for this patient.
+              </div>
+            ) : (
+              getGroupedLisData().map((group) => {
+                const groupColumns = lisColumns.filter(
+                  col => col.key !== 'patient_id' && col.key !== 'patient_name' && col.key !== 'received_at'
+                );
+
+                return (
+                  <Card
+                    key={group.key}
+                    size="small"
+                    title={
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                        <span>
+                          <strong style={{ color: '#07008a' }}>Patient: </strong> {group.patientName || 'N/A'} (ID: {group.patientId || 'N/A'})
+                          <span style={{ marginLeft: '15px', color: '#8c8c8c', fontSize: '13px' }}>
+                            Received: {group.receivedAt ? moment(group.receivedAt).format('DD-MM-YYYY hh:mm A') : ''}
+                          </span>
+                        </span>
+                        {group.items.length > 1 && (
+                          <Button
+                            type="primary"
+                            icon={<ImportOutlined />}
+                            size="small"
+                            style={{ backgroundColor: COLORS.SUCCESS, borderColor: COLORS.SUCCESS, fontWeight: 'bold' }}
+                            onClick={() => importGroupMatches(group.items)}
+                          >
+                            Import Group Matches
+                          </Button>
+                        )}
+                      </div>
+                    }
+                    style={{ marginBottom: '15px', border: '1px solid #d9d9d9', borderRadius: '6px', boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}
+                  >
+                    <Table
+                      columns={groupColumns}
+                      dataSource={group.items}
+                      rowKey="id"
+                      pagination={false}
+                      bordered
+                      size="middle"
+                    />
+                  </Card>
+                );
+              })
+            )}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };

@@ -67,12 +67,17 @@ import BillingAppointmentNew from './component/billing/appointment_display_new';
 //export const BASE_URL = 'http://192.168.1.101:85/api';
 //export const  BASE_URL  = '192.168.1.100:8080/smh/public/api';
 
-export const BASE_URL = 'http://localhost:8000/api';
-export const NODE_BASE_URL = 'http://localhost:5000/nodeapptrinity/api';
-export const PUBLIC_URL = '/lifemate/trinity/public';
 
 // export const NODE_BASE_URL = 'https://apps.grssuite.com/nodeapptrinity/api';
 // export const BASE_URL = 'https://apps.grssuite.com/lifemate/trinity/public/api';
+
+
+//export const BASE_URL = 'http://localhost:8000/api';
+//export const NODE_BASE_URL = 'http://localhost:5000/nodeapp/api';
+export const PUBLIC_URL = '/grslifemate/public';
+
+export const NODE_BASE_URL = 'https://apps.grssuite.com/nodeapp/api';
+export const BASE_URL = 'https://apps.grssuite.com/grslifemate/public/api';
 
 const AUTO_LOGOUT_TIME = 20 * 60 * 1000;
 
