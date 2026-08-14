@@ -1,0 +1,23 @@
+
+/* .ant-input,
+.ant-select-selector,
+.ant-input-affix-wrapper,
+.ant-input-textarea textarea {
+    border-color: #1677ff !important;
+    box-shadow: none !important;
+}
+
+.ant-input:hover,
+.ant-select-selector:hover,
+.ant-input-affix-wrapper:hover,
+.ant-input-textarea textarea:hover {
+    border-color: #4096ff !important;
+}
+
+.ant-input:focus,
+.ant-select-focused .ant-select-selector,
+.ant-input-affix-wrapper-focused,
+.ant-input-textarea textarea:focus {
+    border-color: #4096ff !important;
+    box-shadow: 0 0 0 2px rgba(64, 150, 255, 0.2) !important;
+} */

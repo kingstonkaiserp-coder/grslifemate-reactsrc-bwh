@@ -1,0 +1,41 @@
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
+    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+code {
+  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
+    monospace;
+}
+
+.ant-select-dropdown .ant-select-item-option-selected {
+  background-color: #d1d4d7e0 !important;
+  color: white !important;
+}
+
+.ant-select-dropdown .ant-select-item-option-active {
+  background-color: #147ffa !important;
+  color: white !important;
+}
+
+/* ---------------------------------------------------------------------------- */
+
+
+.custom-select-dropdown .rc-virtual-list {
+  max-height: 640px !important;  /* 32px * 20 = 640px */
+  overflow-y: auto !important;
+}
+ 
+/* Ensure each item height remains standard */
+.custom-select-dropdown .ant-select-item {
+  height: 32px;  /* default */
+  line-height: 32px;
+}
+
+.custom-select-dropdown .ant-select-item-option {
+    outline: none;
+}
