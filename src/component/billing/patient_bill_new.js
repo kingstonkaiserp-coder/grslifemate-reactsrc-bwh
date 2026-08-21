@@ -50,6 +50,7 @@ const Billing = () => {
   });
   const [serviceItems, setServiceItems] = useState([]);
   const [selectedService, setSelectedService] = useState('');
+  const [selectedCustomService, setSelectedCustomService] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [normalremarks, setNormalRemarks] = useState('');
   const [normalOrderDate, setNormalOrderDate] = useState(dayjs());
@@ -147,6 +148,7 @@ const Billing = () => {
   const custom_dateRef = useRef(null);
   const custom_qtyRef = useRef(null);
   const custom_submitBtnRef = useRef(null);
+  const custom_normal_items = useRef(null);
 
 
   // Fetch initial data
@@ -735,6 +737,7 @@ const Billing = () => {
       const response = await axios.post(NODE_BASE_URL + '/bill_patient/add_custom_charge/add_custom_charge', {
         service_group: selectedServiceGroup,
         service_sub_group: selectedServiceSubGroup,
+        service_name: selectedCustomService,
         descr: customDescription,
         amount: customAmount,
         qty: customQuantity,
@@ -742,8 +745,15 @@ const Billing = () => {
         rate_plan: billData.rate_plan,
         bill_id: billData.bill_id,
         patient_id,
+        visit_id,
         username: username
       });
+
+      if (response.data?.error) {
+        Swal.fire('Error', response.data.error, 'error');
+        setDisableCustomButton(false);
+        return;
+      }
 
       // Refresh orders
       // const ordersRes = await axios.get(`/api/orders/${billData.bill_id}`);
@@ -869,6 +879,10 @@ const Billing = () => {
     setTimeout(() => {
       normal_click.current?.focus();
     }, 100);
+  };
+
+  const handleSelectedCustomService = (value, option) => {
+    setSelectedCustomService(value);
   };
 
 
@@ -2068,7 +2082,7 @@ const Billing = () => {
                   //className="form-control"
                   value={selectedServiceSubGroup}
                   ref={custom_serviceSubGroupRef}
-                  onKeyDown={(e) => handleKeydownCustome(e, custom_descRef, custom_deptRef)}
+                  onKeyDown={(e) => handleKeydownCustome(e, custom_normal_items, custom_deptRef)}
                   style={{ width: '100%' }}
                   filterOption={(input, option) =>
                     option.children.toLowerCase().includes(input.toLowerCase())
@@ -2076,7 +2090,7 @@ const Billing = () => {
                   onChange={(value) => {
                     setSelectedServiceSubGroup(value);
                     const selected = serviceSubGroups.find(sg => sg.service_sub_group_id === value);
-                    setCustomDescription(selected?.service_sub_group_name || '');
+                    // setCustomDescription(selected?.service_sub_group_name || '');
                   }}
                   required
                 >
@@ -2084,6 +2098,40 @@ const Billing = () => {
                   {serviceSubGroups.map(sg => (
                     <Option key={sg.service_sub_group_id} value={sg.service_sub_group_id}>
                       {sg.service_sub_group_name}
+                    </Option>
+                  ))}
+                </Select>
+              </div>
+
+              <div className="col-md-3">
+                <label style={{ fontWeight: 'bold' }}>
+                  Items <span style={{ color: 'red' }}>*</span>:
+                </label>
+                <Select
+                  showSearch
+                  placeholder="Select service"
+                  className="custom-green-select"
+                  optionFilterProp="children"
+                  onChange={(value) => {
+                    handleSelectedCustomService(value);
+                    const selected = serviceItems.find(item => item.id === value);
+                    setCustomDescription(selected?.name || '');
+                  }}
+                  value={selectedCustomService}
+                  style={{ width: '100%' }}
+                  filterOption={(input, option) =>
+                    option.children.toLowerCase().includes(input.toLowerCase())
+                  }
+                  dropdownStyle={{
+                    backgroundColor: '#ffffff',
+                    border: '1px solid #00a65a',
+                  }}
+                  ref={custom_normal_items}
+                  onKeyDown={(e) => handleKeydownNormal(e, custom_descRef, custom_serviceSubGroupRef)}
+                >
+                  {serviceItems.map(item => (
+                    <Option key={item.id} value={item.id}>
+                      {item.name}
                     </Option>
                   ))}
                 </Select>

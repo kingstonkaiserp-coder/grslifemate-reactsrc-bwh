@@ -400,6 +400,7 @@ const PatientVisitDetail = () => {
 
   // Calculate totals based on filteredData
   const totalBill = filteredData.reduce((sum, item) => sum + parseFloat(item.total || 0), 0);
+  const totalAmountPaid = filteredData.reduce((sum, item) => sum + parseFloat(item.paid || 0) - parseFloat(item.discount || 0), 0);
   const totalPaid = filteredData.reduce((sum, item) => sum + parseFloat(item.paid || 0), 0);
   const totalCredit = filteredData.reduce((sum, item) => sum + parseFloat(item.credit || 0), 0);
   const totalRefund = filteredData.reduce((sum, item) => sum + parseFloat(item.refund || 0), 0);
@@ -726,6 +727,7 @@ const PatientVisitDetail = () => {
                             <th style={{ backgroundColor: '#2737439c', color: '#F9F9F9', fontWeight: 'bold' }} className="text-end">Credit</th>
                             <th style={{ backgroundColor: '#2737439c', color: '#F9F9F9', fontWeight: 'bold' }} className="text-end">Discount</th>
                             <th style={{ backgroundColor: '#2737439c', color: '#F9F9F9', fontWeight: 'bold' }} className="text-end">Refund</th>
+                            <th style={{ backgroundColor: '#2737439c', color: '#F9F9F9', fontWeight: 'bold' }} className="text-end">Amount Paid</th>
                             <th style={{ backgroundColor: '#2737439c', color: '#F9F9F9', fontWeight: 'bold' }} className="text-end">Paid</th>
                             <th style={{ backgroundColor: '#2737439c', color: '#F9F9F9', fontWeight: 'bold' }} className="text-end">Balance</th>
                             <th style={{ backgroundColor: '#2737439c', color: '#F9F9F9', fontWeight: 'bold' }}>Action</th>
@@ -765,6 +767,7 @@ const PatientVisitDetail = () => {
                               <td className="text-end">{formatCurrency(record.credit)}</td>
                               <td className="text-end">{formatCurrency(record.discount)}</td>
                               <td className="text-end">{formatCurrency(record.refund)}</td>
+							  <td className="text-end">{formatCurrency(record.paid - record.discount)}</td>
                               <td className="text-end">{formatCurrency(record.paid)}</td>
                               {/* <td className="text-end">{formatCurrency(record.total - record.paid)}</td> */}
                               <td className="text-end">
@@ -788,6 +791,7 @@ const PatientVisitDetail = () => {
                             <td className="text-end fw-bold">{formatCurrency(totalCredit)}</td>
                             <td className="text-end fw-bold">{formatCurrency(totalDiscount)}</td>
                             <td className="text-end fw-bold">{formatCurrency(totalRefund)}</td>
+							<td className="text-end fw-bold">{formatCurrency(totalAmountPaid)}</td>
                             <td className="text-end fw-bold">{formatCurrency(totalPaid)}</td>
                             <td className="text-end fw-bold">{formatCurrency(totalBalance)}</td>
                             <td></td>
